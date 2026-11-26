@@ -50,7 +50,7 @@ pub const GROUPS: &[Group] = &[
     Group {
         id: "desktop",
         label: "Desktop (hotkeys, scripts, startup)",
-        fields: &["push_to_talk", "toggle_shortcut", "cancel_shortcut", "format_push_to_talk", "scripts", "script_timeout_secs", "input_device", "close_to_tray", "start_hidden", "start_at_login", "history_limit", "keep_recordings", "probe_runs", "probe_gap_secs"],
+        fields: &["push_to_talk", "toggle_shortcut", "cancel_shortcut", "format_push_to_talk", "project_dirs", "scripts", "script_timeout_secs", "input_device", "close_to_tray", "start_hidden", "start_at_login", "history_limit", "keep_recordings", "probe_runs", "probe_gap_secs"],
         secret: false,
         desktop_only: true,
     },

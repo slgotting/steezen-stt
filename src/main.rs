@@ -12,7 +12,7 @@ mod theme;
 mod tray;
 mod ui;
 
-pub use steezen_core::{bundle, corrector, formatter, latency, settings, transcribe};
+pub use steezen_core::{bundle, corrector, formatter, latency, projects, settings, transcribe};
 
 use eframe::egui;
 

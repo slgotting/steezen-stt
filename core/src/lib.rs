@@ -3,6 +3,7 @@ pub mod corrector;
 pub mod formatter;
 pub mod http;
 pub mod latency;
+pub mod projects;
 pub mod settings;
 pub mod transcribe;
 pub mod wav;

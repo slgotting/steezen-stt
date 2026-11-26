@@ -227,6 +227,7 @@ pub struct Settings {
     pub corrector_enabled: bool,
     pub corrector_model: String,
     pub dictionary: Vec<DictRule>,
+    pub project_dirs: String,
     pub jev_reminder: JevReminder,
 
     pub format_voice: bool,
@@ -317,6 +318,7 @@ impl Default for Settings {
             format_model: "gpt-4.1-mini".into(),
             format_prompt: crate::formatter::DEFAULT_PROMPT.into(),
             dictionary: serde_json::from_str(include_str!("../../assets/default_dictionary.json")).unwrap_or_default(),
+            project_dirs: String::new(),
             scripts: Vec::new(),
             script_timeout_secs: 10,
             history_limit: 200,

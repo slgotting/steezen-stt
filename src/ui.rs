@@ -3,6 +3,7 @@ use crate::corrector;
 use crate::formatter::{self, Description};
 use crate::engine::{Cmd, Entry, KeyCheck, Phase, Shared, Step, StepState, fmt_ms, hello_path, recordings_dir};
 use crate::latency::{self, Latency};
+use crate::projects;
 use crate::hotkeys::{self, Hotkeys};
 use crate::settings::{Alternative, DictRule, PasteMethod, Provider, Script, Settings, Stage, config_dir, data_dir};
 use crate::transcribe;
@@ -104,6 +105,7 @@ pub struct App {
     key_input: String,
     script_tests: Arc<Mutex<std::collections::HashMap<usize, String>>>,
     generating: Arc<Mutex<std::collections::HashMap<usize, (String, Option<Result<Description, String>>)>>>,
+    generated_from: std::collections::HashMap<usize, String>,
     hello_rec: Option<crate::audio::Recording>,
     baseline_edit: Option<(u64, f64)>,
     backup: Backup,
@@ -177,6 +179,7 @@ impl App {
             key_input: String::new(),
             script_tests: Arc::default(),
             generating: Arc::default(),
+            generated_from: Default::default(),
             backup: Backup::default(),
             shared,
         };
@@ -934,6 +937,11 @@ impl App {
             ui.label("Jev model");
             ui.add(egui::TextEdit::singleline(&mut self.draft.corrector_model).desired_width(160.0));
         });
+        ui.horizontal(|ui| {
+            ui.label("Project folders");
+            ui.add(egui::TextEdit::singleline(&mut self.draft.project_dirs).desired_width(360.0).hint_text("comma-separated: ~/projects"))
+                .on_hover_text("✨ Generate looks here for a folder named like the word (ignoring case, spaces and hyphens) and describes it from its README, so your own apps get their real meaning");
+        });
         self.dictionary_test(ui);
         ui.separator();
         let mut remove = None;
@@ -943,6 +951,10 @@ impl App {
             let stale = generating.get(&i).is_some_and(|(word, _)| *word != rule.word);
             if stale || matches!(generating.get(&i), Some((_, Some(Ok(_))))) {
                 if let Some((_, Some(Ok(d)))) = generating.remove(&i).filter(|_| !stale) {
+                    match &d.source {
+                        Some(s) => self.generated_from.insert(i, s.clone()),
+                        None => self.generated_from.remove(&i),
+                    };
                     d.apply(rule);
                 }
             }
@@ -966,14 +978,21 @@ impl App {
                     if let Some(Some(e)) = &state {
                         ui.label(RichText::new(e).color(RED).small());
                     }
+                    if let Some(s) = self.generated_from.get(&i) {
+                        ui.label(RichText::new(format!("Generated from {s}")).color(MUTED).small());
+                    }
                     if delete {
                         remove = Some(i);
                     }
                     if generate {
-                        let (rule, key, model, out, shared) = (rule.clone(), key.clone(), self.draft.format_model.clone(), self.generating.clone(), self.shared.clone());
+                        let (rule, key, model, dirs, out, shared) = (rule.clone(), key.clone(), self.draft.format_model.clone(), self.draft.project_dirs.clone(), self.generating.clone(), self.shared.clone());
                         generating.insert(i, (rule.word.clone(), None));
                         std::thread::spawn(move || {
-                            let result = formatter::describe(&rule, &key, &model, &shared.http);
+                            let docs = projects::lookup(&rule.word, &dirs);
+                            let result = formatter::describe(&rule, docs.as_ref().map(|d| d.text.as_str()), &key, &model, &shared.http).map(|mut d| {
+                                d.source = docs.map(|p| p.files.first().unwrap_or(&p.dir).display().to_string());
+                                d
+                            });
                             out.lock().unwrap().insert(i, (rule.word, Some(result)));
                             shared.repaint();
                         });
@@ -983,6 +1002,7 @@ impl App {
         if let Some(i) = remove {
             self.draft.dictionary.remove(i);
             generating.clear();
+            self.generated_from.clear();
         }
         drop(generating);
         if ui.button("➕ Add word").clicked() {
@@ -1435,7 +1455,7 @@ fn rule_editor(ui: &mut Ui, rule: &mut DictRule, i: usize, blocked: Option<&str>
     }
     ui.horizontal(|ui| {
         let button = ui.add_enabled(blocked.is_none(), egui::Button::new(if blocked == Some(GENERATING) { GENERATING } else { "✨ Generate" }).small());
-        let button = button.on_hover_text("Fill in the meaning, background and other meanings with OpenAI from the word (and what you typed in Means), and add more words it may be misheard as");
+        let button = button.on_hover_text("Fill in the meaning, background and other meanings with OpenAI from the word (and what you typed in Means), and add more words it may be misheard as. If a folder named like the word is in Project folders, its README is sent too");
         generate = button.on_disabled_hover_text(blocked.unwrap_or_default()).clicked();
         if ui.small_button("➕ Add meaning").clicked() {
             rule.alternatives.push(Alternative::default());
