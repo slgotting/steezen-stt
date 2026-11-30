@@ -81,7 +81,7 @@ public final class Dictation {
             @Override
             public void run() {
                 if (rec != mine) return;
-                if (silentMs() > SILENCE_MS || elapsedMs() > MAX_MS) stop(c);
+                if (silentMs() > SILENCE_MS) stop(c);
                 else main.postDelayed(this, 200);
             }
         }, 200);
@@ -112,6 +112,9 @@ public final class Dictation {
             return false;
         }
         rec = r;
+        main.postDelayed(() -> {
+            if (rec == r) stop(c);
+        }, MAX_MS);
         action = act;
         paste = pasteResult;
         c.getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE));

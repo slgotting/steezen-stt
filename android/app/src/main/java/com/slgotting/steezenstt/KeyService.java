@@ -1,6 +1,10 @@
 package com.slgotting.steezenstt;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
@@ -32,6 +36,15 @@ public class KeyService extends AccessibilityService implements Dictation.Listen
         handedOff = !started && Dictation.ASSISTANT.equals(action);
     };
     private final Runnable hide = () -> showPill(null, 0);
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            handler.removeCallbacks(begin);
+            if (!started) return;
+            started = false;
+            Dictation.stop(KeyService.this);
+        }
+    };
 
     static boolean enabled() {
         return instance != null;
@@ -42,6 +55,7 @@ public class KeyService extends AccessibilityService implements Dictation.Listen
         instance = this;
         Dictation.listeners.add(this);
         earbuds = new EarbudSession(this);
+        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
         syncEarbuds();
     }
 
@@ -58,6 +72,7 @@ public class KeyService extends AccessibilityService implements Dictation.Listen
     @Override
     public boolean onUnbind(android.content.Intent intent) {
         Dictation.listeners.remove(this);
+        unregisterReceiver(screenOff);
         if (earbuds != null) earbuds.release();
         instance = null;
         return super.onUnbind(intent);
@@ -76,6 +91,10 @@ public class KeyService extends AccessibilityService implements Dictation.Listen
         if (e.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN) return false;
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (e.getRepeatCount() > 0) return true;
+            if (Dictation.recording() && !started) {
+                started = true;
+                return true;
+            }
             action = Core.settings().optString("volume_action", "Dictate");
             if ("Off".equals(action) && !started) return false;
             handler.postDelayed(begin, HOLD_MS);
@@ -164,7 +183,7 @@ public class KeyService extends AccessibilityService implements Dictation.Listen
         pill.setText(text);
         if (!add) return;
         WindowManager.LayoutParams lp = new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT);
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON, PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         lp.y = (int) (48 * getResources().getDisplayMetrics().density);
         wm.addView(pill, lp);
