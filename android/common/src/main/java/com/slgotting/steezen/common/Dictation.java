@@ -33,7 +33,8 @@ public final class Dictation {
     public static final String DICTATE = "Dictate";
     public static Actions actions;
     private static final long SILENCE_MS = 1800;
-    private static final long MAX_MS = 120_000;
+    public static final long HANDS_FREE_MAX_MS = 120_000;
+    private static final long PUSH_MAX_MS = 600_000;
     private static final Map<String, String[]> PHASES = Map.of(
             ZEN, new String[]{"Listening for Zen…", "Sending to Zen…", "zen"},
             ASSISTANT, new String[]{"Listening for the assistant…", "Understanding…", "hear"});
@@ -75,7 +76,7 @@ public final class Dictation {
     }
 
     public static boolean handsFree(Context c, String act, boolean pasteResult) {
-        if (!start(c, act, pasteResult)) return false;
+        if (!start(c, act, pasteResult, HANDS_FREE_MAX_MS)) return false;
         Recorder mine = rec;
         main.postDelayed(new Runnable() {
             @Override
@@ -89,6 +90,10 @@ public final class Dictation {
     }
 
     public static boolean start(Context c, String act, boolean pasteResult) {
+        return start(c, act, pasteResult, PUSH_MAX_MS);
+    }
+
+    public static boolean start(Context c, String act, boolean pasteResult, long maxMs) {
         if (rec != null) return false;
         String problem = actions == null ? null : actions.problem(c, act);
         if (problem != null) {
@@ -114,7 +119,7 @@ public final class Dictation {
         rec = r;
         main.postDelayed(() -> {
             if (rec == r) stop(c);
-        }, MAX_MS);
+        }, maxMs);
         action = act;
         paste = pasteResult;
         c.getSystemService(Vibrator.class).vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE));

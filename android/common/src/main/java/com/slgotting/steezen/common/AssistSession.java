@@ -14,7 +14,6 @@ import android.service.voice.VoiceInteractionSession;
 
 public class AssistSession extends VoiceInteractionSession implements Dictation.Listener {
     private static final long SILENCE_MS = 1800;
-    private static final long MAX_MS = 120_000;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView status;
     private boolean mine;
@@ -22,7 +21,7 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
         @Override
         public void run() {
             if (!mine || !Dictation.recording()) return;
-            if (Dictation.silentMs() > SILENCE_MS || Dictation.elapsedMs() > MAX_MS) send();
+            if (Dictation.silentMs() > SILENCE_MS || Dictation.elapsedMs() > Dictation.HANDS_FREE_MAX_MS) send();
             else handler.postDelayed(this, 200);
         }
     };
@@ -109,7 +108,7 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
             else status.setText(problem);
             return;
         }
-        mine = Dictation.start(getContext(), action, true);
+        mine = Dictation.start(getContext(), action, true, Dictation.HANDS_FREE_MAX_MS);
         if (mine) handler.postDelayed(watch, 200);
         else if (!Dictation.recording()) status.setText("Couldn't start the microphone.");
     }
