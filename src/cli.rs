@@ -4,7 +4,7 @@ use crate::latency::Latency;
 use crate::transcribe::{LocalEngine, Notice, Notify, local_models, plan, race, real_runner};
 use std::sync::Arc;
 
-const USAGE: &str = "usage: steezen-stt transcribe <file.wav> [--prompt <words>] [--local] [--emoji]\nTranscribes a 16-bit PCM WAV and prints the text: the main service chosen in Settings first. The fallback chosen in Settings (another online service, or a local whisper.cpp model from your fallback list or the best downloaded one) starts at once if the main service fails, or alongside it when it is unusually slow for the clip length; the first good result wins. The service used is printed to stderr as \"transcribed by: …\".\n--local skips the online services and uses only the downloaded whisper.cpp models.\n--emoji turns spoken emoji names from Settings → Emoji into emoji (\"fire emoji\" → 🔥).";
+const USAGE: &str = "usage: steezen-stt transcribe <file.wav> [--prompt <words>] [--local] [--emoji]\n       steezen-stt emoji [text]\nTranscribes a 16-bit PCM WAV and prints the text: the main service chosen in Settings first. The fallback chosen in Settings (another online service, or a local whisper.cpp model from your fallback list or the best downloaded one) starts at once if the main service fails, or alongside it when it is unusually slow for the clip length; the first good result wins. The service used is printed to stderr as \"transcribed by: …\".\n--local skips the online services and uses only the downloaded whisper.cpp models.\n--emoji turns spoken emoji names from Settings → Emoji into emoji (\"fire emoji\" → 🔥).";
 
 pub fn transcribe(args: &[String]) -> i32 {
     let (mut file, mut prompt, mut local, mut emoji) = (None, None, false, false);
@@ -68,4 +68,15 @@ pub fn transcribe(args: &[String]) -> i32 {
             1
         }
     }
+}
+
+pub fn emoji(args: &[String]) -> i32 {
+    let settings = Settings::load();
+    let rules: Vec<_> = settings.emoji.iter().filter(|r| settings.emoji_enabled && r.enabled).cloned().collect();
+    match args.join(" ").trim() {
+        "-h" | "--help" => println!("usage: steezen-stt emoji [text]\nWith text: prints it with spoken emoji names replaced (\"fire emoji\" → 🔥). Without: prints the enabled emoji from Settings → Emoji as JSON."),
+        "" => println!("{}", serde_json::to_string(&rules).unwrap_or_default()),
+        text => println!("{}", steezen_core::emoji::replace(text, &rules).0),
+    }
+    0
 }

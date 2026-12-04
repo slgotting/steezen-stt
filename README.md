@@ -64,7 +64,7 @@ Settings → Transcription has a main service and a fallback service (None, anot
 
 ### Emoji
 
-Say an emoji's name followed by "emoji" and the emoji is typed instead: "meditating emoji, Zen, meditating emoji" becomes 🧘 Zen 🧘. The names live in *Settings → Emoji* (comma-separated, any of them works, longer names win) and travel in Export & import. It is a plain find and replace after the dictionary, on the desktop and the phone. `steezen-stt transcribe --emoji` applies it too.
+Say an emoji's name followed by "emoji" and the emoji is typed instead: "meditating emoji, Zen, meditating emoji" becomes 🧘 Zen 🧘. The names live in *Settings → Emoji* (comma-separated, any of them works, longer names win) and travel in Export & import. It is a plain find and replace after the dictionary, on the desktop and the phone. `steezen-stt transcribe --emoji` applies it too, `steezen-stt emoji "fire emoji"` replaces names in any text, and `steezen-stt emoji` alone prints the enabled list as JSON (Stream Manager reads it for its emoji buttons).
 
 ### Transcribe a file
 

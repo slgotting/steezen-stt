@@ -20,8 +20,10 @@ fn main() -> eframe::Result<()> {
     #[cfg(feature = "local")]
     steezen_core::install_logging_hooks();
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.first().is_some_and(|a| a == "transcribe") {
-        std::process::exit(cli::transcribe(&args[1..]));
+    match args.first().map(String::as_str) {
+        Some("transcribe") => std::process::exit(cli::transcribe(&args[1..])),
+        Some("emoji") => std::process::exit(cli::emoji(&args[1..])),
+        _ => {}
     }
     if instance::signal_existing(!autostart::launched_hidden()) {
         return Ok(());
