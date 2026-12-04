@@ -640,6 +640,13 @@ fn transcribe_and_deliver(shared: &Arc<Shared>, s: &Settings, samples: &[f32], f
             }
         }
     }
+    if s.emoji_enabled {
+        let (replaced, used) = steezen_core::emoji::replace(&text, &s.emoji);
+        if !used.is_empty() {
+            step(&mut entry.steps, format!("Emoji · {}", used.len()), used.join(", "), StepState::Ok);
+            text = replaced;
+        }
+    }
     match formatter::wanted(&text, force_format, s, &shared.http) {
         Ok((false, why)) if !why.is_empty() => step(&mut entry.steps, "Format · not asked", why, StepState::Skipped),
         Ok((false, _)) => {}

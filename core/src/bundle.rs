@@ -19,6 +19,7 @@ pub struct Group {
 
 pub const GROUPS: &[Group] = &[
     Group { id: "dictionary", label: "Dictionary", fields: &["corrector_enabled", "corrector_model", "dictionary"], secret: false, desktop_only: false },
+    Group { id: "emoji", label: "Emoji", fields: &["emoji_enabled", "emoji"], secret: false, desktop_only: false },
     Group {
         id: "transcription",
         label: "Services & models",

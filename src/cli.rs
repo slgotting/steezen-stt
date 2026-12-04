@@ -4,15 +4,16 @@ use crate::latency::Latency;
 use crate::transcribe::{LocalEngine, Notice, Notify, local_models, plan, race, real_runner};
 use std::sync::Arc;
 
-const USAGE: &str = "usage: steezen-stt transcribe <file.wav> [--prompt <words>] [--local]\nTranscribes a 16-bit PCM WAV and prints the text: the main service chosen in Settings first. The fallback chosen in Settings (another online service, or a local whisper.cpp model from your fallback list or the best downloaded one) starts at once if the main service fails, or alongside it when it is unusually slow for the clip length; the first good result wins. The service used is printed to stderr as \"transcribed by: …\".\n--local skips the online services and uses only the downloaded whisper.cpp models.";
+const USAGE: &str = "usage: steezen-stt transcribe <file.wav> [--prompt <words>] [--local] [--emoji]\nTranscribes a 16-bit PCM WAV and prints the text: the main service chosen in Settings first. The fallback chosen in Settings (another online service, or a local whisper.cpp model from your fallback list or the best downloaded one) starts at once if the main service fails, or alongside it when it is unusually slow for the clip length; the first good result wins. The service used is printed to stderr as \"transcribed by: …\".\n--local skips the online services and uses only the downloaded whisper.cpp models.\n--emoji turns spoken emoji names from Settings → Emoji into emoji (\"fire emoji\" → 🔥).";
 
 pub fn transcribe(args: &[String]) -> i32 {
-    let (mut file, mut prompt, mut local) = (None, None, false);
+    let (mut file, mut prompt, mut local, mut emoji) = (None, None, false, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--prompt" => prompt = it.next().cloned(),
             "--local" => local = true,
+            "--emoji" => emoji = true,
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return 0;
@@ -58,6 +59,7 @@ pub fn transcribe(args: &[String]) -> i32 {
         });
     match result {
         Ok(text) => {
+            let text = if emoji { steezen_core::emoji::replace(&text, &settings.emoji).0 } else { text };
             println!("{text}");
             0
         }

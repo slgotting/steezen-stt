@@ -1,0 +1,287 @@
+[
+ {
+  "enabled": true,
+  "words": "meditating, meditation, meditate, lotus position",
+  "emoji": "🧘"
+ },
+ {
+  "enabled": true,
+  "words": "crying laughing, laughing crying, tears of joy, laugh crying",
+  "emoji": "😂"
+ },
+ {
+  "enabled": true,
+  "words": "rolling on the floor, rofl",
+  "emoji": "🤣"
+ },
+ {
+  "enabled": true,
+  "words": "sweat smile, nervous laugh",
+  "emoji": "😅"
+ },
+ {
+  "enabled": true,
+  "words": "fire, flame",
+  "emoji": "🔥"
+ },
+ {
+  "enabled": true,
+  "words": "heart, red heart",
+  "emoji": "❤️"
+ },
+ {
+  "enabled": true,
+  "words": "heart eyes",
+  "emoji": "😍"
+ },
+ {
+  "enabled": true,
+  "words": "thumbs up",
+  "emoji": "👍"
+ },
+ {
+  "enabled": true,
+  "words": "thumbs down",
+  "emoji": "👎"
+ },
+ {
+  "enabled": true,
+  "words": "skull, dead",
+  "emoji": "💀"
+ },
+ {
+  "enabled": true,
+  "words": "eyes",
+  "emoji": "👀"
+ },
+ {
+  "enabled": true,
+  "words": "rocket",
+  "emoji": "🚀"
+ },
+ {
+  "enabled": true,
+  "words": "sparkles, sparkle",
+  "emoji": "✨"
+ },
+ {
+  "enabled": true,
+  "words": "party, party popper, celebration, tada",
+  "emoji": "🎉"
+ },
+ {
+  "enabled": true,
+  "words": "praying, prayer, pray, prayer hands",
+  "emoji": "🙏"
+ },
+ {
+  "enabled": true,
+  "words": "smiling, smile, happy",
+  "emoji": "😊"
+ },
+ {
+  "enabled": true,
+  "words": "thinking",
+  "emoji": "🤔"
+ },
+ {
+  "enabled": true,
+  "words": "sunglasses, cool",
+  "emoji": "😎"
+ },
+ {
+  "enabled": true,
+  "words": "hundred, one hundred, 100",
+  "emoji": "💯"
+ },
+ {
+  "enabled": true,
+  "words": "trophy",
+  "emoji": "🏆"
+ },
+ {
+  "enabled": true,
+  "words": "controller, game controller, video game, gaming",
+  "emoji": "🎮"
+ },
+ {
+  "enabled": true,
+  "words": "palette, art, painting",
+  "emoji": "🎨"
+ },
+ {
+  "enabled": true,
+  "words": "pencil",
+  "emoji": "✏️"
+ },
+ {
+  "enabled": true,
+  "words": "brain",
+  "emoji": "🧠"
+ },
+ {
+  "enabled": true,
+  "words": "lotus",
+  "emoji": "🪷"
+ },
+ {
+  "enabled": true,
+  "words": "peace",
+  "emoji": "☮️"
+ },
+ {
+  "enabled": true,
+  "words": "waving, wave",
+  "emoji": "👋"
+ },
+ {
+  "enabled": true,
+  "words": "check, check mark, checkmark",
+  "emoji": "✅"
+ },
+ {
+  "enabled": true,
+  "words": "cross, x",
+  "emoji": "❌"
+ },
+ {
+  "enabled": true,
+  "words": "star",
+  "emoji": "⭐"
+ },
+ {
+  "enabled": true,
+  "words": "moon",
+  "emoji": "🌙"
+ },
+ {
+  "enabled": true,
+  "words": "sun",
+  "emoji": "☀️"
+ },
+ {
+  "enabled": true,
+  "words": "coffee",
+  "emoji": "☕"
+ },
+ {
+  "enabled": true,
+  "words": "music, musical note",
+  "emoji": "🎵"
+ },
+ {
+  "enabled": true,
+  "words": "microphone, mic",
+  "emoji": "🎤"
+ },
+ {
+  "enabled": true,
+  "words": "crown",
+  "emoji": "👑"
+ },
+ {
+  "enabled": true,
+  "words": "diamond, gem",
+  "emoji": "💎"
+ },
+ {
+  "enabled": true,
+  "words": "lightning, lightning bolt",
+  "emoji": "⚡"
+ },
+ {
+  "enabled": true,
+  "words": "clown",
+  "emoji": "🤡"
+ },
+ {
+  "enabled": true,
+  "words": "pleading, puppy eyes",
+  "emoji": "🥺"
+ },
+ {
+  "enabled": true,
+  "words": "wink, winking",
+  "emoji": "😉"
+ },
+ {
+  "enabled": true,
+  "words": "mind blown, exploding head",
+  "emoji": "🤯"
+ },
+ {
+  "enabled": true,
+  "words": "muscle, flex, flexing",
+  "emoji": "💪"
+ },
+ {
+  "enabled": true,
+  "words": "clap, clapping",
+  "emoji": "👏"
+ },
+ {
+  "enabled": true,
+  "words": "salute, saluting",
+  "emoji": "🫡"
+ },
+ {
+  "enabled": true,
+  "words": "ghost",
+  "emoji": "👻"
+ },
+ {
+  "enabled": true,
+  "words": "robot",
+  "emoji": "🤖"
+ },
+ {
+  "enabled": true,
+  "words": "swords, crossed swords",
+  "emoji": "⚔️"
+ },
+ {
+  "enabled": true,
+  "words": "shield",
+  "emoji": "🛡️"
+ },
+ {
+  "enabled": true,
+  "words": "dragon",
+  "emoji": "🐉"
+ },
+ {
+  "enabled": true,
+  "words": "cat",
+  "emoji": "🐱"
+ },
+ {
+  "enabled": true,
+  "words": "dog",
+  "emoji": "🐶"
+ },
+ {
+  "enabled": true,
+  "words": "leaf, herb",
+  "emoji": "🌿"
+ },
+ {
+  "enabled": true,
+  "words": "candle",
+  "emoji": "🕯️"
+ },
+ {
+  "enabled": true,
+  "words": "bell",
+  "emoji": "🔔"
+ },
+ {
+  "enabled": true,
+  "words": "live, red circle",
+  "emoji": "🔴"
+ },
+ {
+  "enabled": true,
+  "words": "speech bubble",
+  "emoji": "💬"
+ }
+]

@@ -4,7 +4,7 @@ Push-to-talk dictation for Linux (X11) and Windows, modelled on [Whispering](htt
 
 ```
 hotkey → record → [before scripts] → transcribe (OpenAI / Groq / local whisper.cpp)
-       → dictionary (Jev) → [text-filter scripts] → clipboard / paste / Enter → [after scripts]
+       → dictionary (Jev) → emoji → [text-filter scripts] → clipboard / paste / Enter → [after scripts]
 ```
 
 Native Rust (egui), one binary. Uses about 40 MB of private memory when idle and no measurable CPU. A local model adds its own size while loaded and is unloaded after a configurable idle time.
@@ -61,6 +61,10 @@ Hold **Alt+Shift+D**, speak, release. The text is pasted into the focused window
 ### Slow or failing service
 
 Settings → Transcription has a main service and a fallback service (None, another online service, or Local, the default). Every recording goes to the main service first. The app learns how long that service and model usually take to reply for a given length of audio (upload time is measured separately and not counted), and keeps the averages in `latency.json` in the data folder so they survive restarts. Once it has seen 5 replies, a reply that takes longer than the expected time plus one standard deviation (never less than 1.5 s) starts the fallback alongside it, with a soft sound and a notification. The online request is never cancelled: whichever finishes first with a good result is used, the other is discarded, and only one result reaches the clipboard, the cursor and the history. If the main service fails, the fallback starts at once. With no fallback (no downloaded model for Local, or no key for an online one) the app simply waits. Each history entry shows the upload and reply times, when local started and why, and a late reply that lost. Turn the sound and notification off in Settings → Sounds & notifications. The Stats page shows, for each service and model, the average audio length, upload, reply and total times, the fixed overhead and the reply time per audio second above it, the spread, when local would start, and the last 20 replies. Its Baseline check records a short "hello" clip and sends it to the current service as many times as you choose, with a gap you choose between requests (10 every 2 s by default; Stop ends it early). The average of the good replies, with the spread, fastest and slowest, goes into an editable box, so you can lower it if a few slow replies pulled it up, and one click sets that value as the baseline (the reply time for almost no audio), and the rate per audio second and the spread are then fitted only on the time above it. Nothing changes until you click, and you can go back to the fitted baseline at any time.
+
+### Emoji
+
+Say an emoji's name followed by "emoji" and the emoji is typed instead: "meditating emoji, Zen, meditating emoji" becomes 🧘 Zen 🧘. The names live in *Settings → Emoji* (comma-separated, any of them works, longer names win) and travel in Export & import. It is a plain find and replace after the dictionary, on the desktop and the phone. `steezen-stt transcribe --emoji` applies it too.
 
 ### Transcribe a file
 

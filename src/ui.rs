@@ -31,6 +31,7 @@ enum Section {
     Shortcuts,
     Output,
     Dictionary,
+    Emoji,
     Formatting,
     Scripts,
     Feedback,
@@ -40,14 +41,15 @@ enum Section {
 
 const PAGES: [(Page, &str); 4] = [(Page::Home, "Home"), (Page::History, "History"), (Page::Stats, "Stats"), (Page::Settings, "Settings")];
 
-const SECTIONS: [(Section, &str, &str); 10] = [
+const SECTIONS: [(Section, &str, &str); 11] = [
     (Section::Transcription, "Transcription", "Where your audio goes and which model turns it into text."),
     (Section::Recording, "Recording", "Microphone and recording behaviour."),
     (Section::Shortcuts, "Shortcuts", "Global keys, e.g. Alt+Shift+D, Ctrl+Space or F9. Click Record and press the combination."),
     (Section::Output, "Output", "What happens to the final text, after the dictionary and every text-filter script have run."),
     (Section::Dictionary, "Dictionary", "Built-in corrector for words speech-to-text often gets wrong. Jev classifies each occurrence in context and the app replaces it only above the threshold. It runs on every transcript, before your scripts. No LLM rewrites your text."),
+    (Section::Emoji, "Emoji", "Say an emoji's name followed by \"emoji\" and it is typed for you: \"meditating emoji, Zen, meditating emoji\" becomes 🧘 Zen 🧘. Plain find and replace, after the dictionary and before formatting; no AI involved."),
     (Section::Formatting, "AI formatting", "Turns a rambling dictation into tidy Markdown with a cheap OpenAI model. It runs after the dictionary and before your scripts, only when you ask for it."),
-    (Section::Scripts, "Post-processing", "Your own scripts, as many as you like. Order: transcribe → built-in Jev dictionary → AI formatting (when asked) → your text filters, top to bottom → output → after-delivery scripts."),
+    (Section::Scripts, "Post-processing", "Your own scripts, as many as you like. Order: transcribe → built-in Jev dictionary → emoji → AI formatting (when asked) → your text filters, top to bottom → output → after-delivery scripts."),
     (Section::Feedback, "Sounds & notifications", "Audible and desktop feedback. Everything except the fallback warning is off by default."),
     (Section::Backup, "Export & import", "Move settings between this computer and your phone: export the groups you pick to one file, email it to yourself, and import it on the other side. API keys only travel locked with a passphrase."),
     (Section::General, "General", "Window, tray and history."),
@@ -100,6 +102,7 @@ pub struct App {
     capturing: Option<usize>,
     show_keys: bool,
     test_input: String,
+    emoji_test: String,
     test_output: Arc<Mutex<Option<String>>>,
     installed: Vec<String>,
     key_input: String,
@@ -172,6 +175,7 @@ impl App {
             capturing: None,
             show_keys: false,
             test_input: "I asked cloud to fix the sequel query.".into(),
+            emoji_test: "Meditating emoji, Zen, meditating emoji.".into(),
             test_output: Arc::default(),
             installed: transcribe::installed_local_models(),
             hello_rec: None,
@@ -657,6 +661,7 @@ impl App {
                 Section::Shortcuts => self.shortcut_settings(ui),
                 Section::Output => self.output_settings(ui),
                 Section::Dictionary => self.dictionary_settings(ui),
+                Section::Emoji => self.emoji_settings(ui),
                 Section::Formatting => self.format_settings(ui),
                 Section::Scripts => self.script_settings(ui),
                 Section::Feedback => toggles(ui, &mut self.draft, &FEEDBACK_TOGGLES),
@@ -1008,6 +1013,42 @@ impl App {
         if ui.button("➕ Add word").clicked() {
             self.draft.dictionary.push(DictRule::default());
         }
+    }
+
+    fn emoji_settings(&mut self, ui: &mut Ui) {
+        ui.checkbox(&mut self.draft.emoji_enabled, "Turn spoken emoji names into emoji");
+        ui.horizontal(|ui| {
+            ui.label("Try it");
+            ui.add(egui::TextEdit::singleline(&mut self.emoji_test).desired_width(420.0));
+        });
+        let (out, used) = steezen_core::emoji::replace(&self.emoji_test, &self.draft.emoji);
+        ui.label(RichText::new(if used.is_empty() { "No emoji names found".into() } else { out }).color(ACCENT));
+        ui.label(muted("Names are comma-separated; any of them followed by \"emoji\" works. Longer names win, so \"crying laughing\" beats \"laughing\".").small());
+        ui.separator();
+        let mut remove = None;
+        egui::Grid::new("emoji-grid").num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
+            for (i, rule) in self.draft.emoji.iter_mut().enumerate() {
+                ui.checkbox(&mut rule.enabled, "");
+                ui.add(egui::TextEdit::singleline(&mut rule.emoji).desired_width(48.0).hint_text("🙂"));
+                ui.add(egui::TextEdit::singleline(&mut rule.words).desired_width(360.0).hint_text("comma-separated names: crying laughing, tears of joy"));
+                if ui.small_button("✖").clicked() {
+                    remove = Some(i);
+                }
+                ui.end_row();
+            }
+        });
+        if let Some(i) = remove {
+            self.draft.emoji.remove(i);
+        }
+        ui.horizontal(|ui| {
+            if ui.button("➕ Add emoji").clicked() {
+                self.draft.emoji.push(Default::default());
+            }
+            if ui.button("Restore defaults").on_hover_text("Adds back any default emoji you removed; your own stay").clicked() {
+                let have: Vec<String> = self.draft.emoji.iter().map(|r| r.emoji.clone()).collect();
+                self.draft.emoji.extend(steezen_core::emoji::defaults().into_iter().filter(|d| !have.contains(&d.emoji)));
+            }
+        });
     }
 
     fn dictionary_test(&mut self, ui: &mut Ui) {

@@ -86,6 +86,9 @@ fn heard(s: &Settings, pcm: &[u8]) -> Result<(String, String, Provider, Vec<Stri
             Err(e) => notes.push(format!("Dictionary skipped: {e}")),
         }
     }
+    if s.emoji_enabled {
+        text = steezen_core::emoji::replace(&text, &s.emoji).0;
+    }
     Ok((text, said, provider, fixed, notes))
 }
 

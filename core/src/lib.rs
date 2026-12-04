@@ -1,5 +1,6 @@
 pub mod bundle;
 pub mod corrector;
+pub mod emoji;
 pub mod formatter;
 pub mod http;
 pub mod latency;

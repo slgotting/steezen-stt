@@ -227,6 +227,8 @@ pub struct Settings {
     pub corrector_enabled: bool,
     pub corrector_model: String,
     pub dictionary: Vec<DictRule>,
+    pub emoji_enabled: bool,
+    pub emoji: Vec<crate::emoji::EmojiRule>,
     pub project_dirs: String,
     pub jev_reminder: JevReminder,
 
@@ -318,6 +320,8 @@ impl Default for Settings {
             format_model: "gpt-4.1-mini".into(),
             format_prompt: crate::formatter::DEFAULT_PROMPT.into(),
             dictionary: serde_json::from_str(include_str!("../../assets/default_dictionary.json")).unwrap_or_default(),
+            emoji_enabled: true,
+            emoji: crate::emoji::defaults(),
             project_dirs: String::new(),
             scripts: Vec::new(),
             script_timeout_secs: 10,
