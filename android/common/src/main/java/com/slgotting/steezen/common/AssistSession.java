@@ -1,6 +1,11 @@
 package com.slgotting.steezen.common;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.PowerManager;
+import android.view.KeyEvent;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
@@ -22,6 +27,13 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
             if (!mine || !Dictation.recording()) return;
             if (Dictation.elapsedMs() > Dictation.PUSH_MAX_MS) send();
             else handler.postDelayed(this, 200);
+        }
+    };
+
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            send();
         }
     };
 
@@ -50,21 +62,13 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
         LinearLayout row = new LinearLayout(c);
         row.setGravity(Gravity.CENTER);
         row.setPadding(0, (int) (16 * d), 0, 0);
-        row.addView(button(c, "Cancel", R.color.raised, v -> {
-            mine = false;
-            Dictation.cancel(c);
-            hide();
-        }));
+        row.addView(button(c, "Cancel", R.color.raised, v -> cancel()));
         row.addView(button(c, "Send", R.color.accent, v -> send()));
         panel.addView(row);
         LinearLayout root = new LinearLayout(c);
         root.setGravity(Gravity.BOTTOM);
         root.addView(panel, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        root.setOnClickListener(v -> {
-            if (mine) Dictation.cancel(c);
-            mine = false;
-            hide();
-        });
+        root.setOnClickListener(v -> cancel());
         return root;
     }
 
@@ -82,6 +86,20 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
         lp.setMargins(12, 0, 12, 0);
         b.setLayoutParams(lp);
         return b;
+    }
+
+    private void cancel() {
+        if (mine) Dictation.cancel(getContext());
+        mine = false;
+        handler.removeCallbacks(watch);
+        hide();
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode != KeyEvent.KEYCODE_VOLUME_UP || !mine) return super.onKeyDown(keyCode, event);
+        cancel();
+        return true;
     }
 
     private void send() {
@@ -108,12 +126,18 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
             return;
         }
         mine = Dictation.start(getContext(), action, true, Dictation.PUSH_MAX_MS);
-        if (mine) handler.postDelayed(watch, 200);
+        if (mine) {
+            handler.postDelayed(watch, 200);
+            getContext().registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED);
+        }
         else if (!Dictation.recording()) status.setText("Couldn't start the microphone.");
     }
 
     @Override
     public void onHide() {
+        try { getContext().unregisterReceiver(screenOff); } catch (IllegalArgumentException ignored) { }
+        PowerManager pm = getContext().getSystemService(PowerManager.class);
+        if (mine && pm != null && !pm.isInteractive()) send();
         if (mine) Dictation.cancel(getContext());
         mine = false;
         handler.removeCallbacks(watch);
@@ -123,6 +147,6 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
 
     @Override
     public void state(String phase, String detail) {
-        if (status != null && "recording".equals(phase)) status.setText(detail + "\nTap Send when you're done.");
+        if (status != null && "recording".equals(phase)) status.setText(detail + "\nTap Send or press power when you're done. Volume up cancels.");
     }
 }

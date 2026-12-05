@@ -132,7 +132,7 @@ They stay in this repository and share code rather than being a fork, because ab
 ### steezen-stt
 
 - **Hold volume-down** in any app: records while held, then pastes the transcript into the focused text box (and presses Enter if that is on). A short press still changes the volume. Needs the *steezen-stt push-to-talk* accessibility service.
-- **Long-press power** (with steezen-stt as the default digital assistant): records until you tap Send (up to ten minutes); pauses never end it.
+- **Long-press power** (with steezen-stt as the default digital assistant): records until you tap Send or press power (up to ten minutes); pauses never end it, and volume up cancels.
 - **Earbud assist button** (long-press on most Bluetooth earbuds): Android sends it as a voice-command intent, which steezen-stt handles. Settings → Gestures shows whether this phone routes it to steezen-stt or to another app. For earbuds that only send play/pause, an optional fallback keeps a media session that turns a long press into the gesture and passes short presses on to your music app (needs notification access); it works until another app plays media.
 - Each gesture can be set to **Dictate**, **Zen** (uploads the recording to your Zen inbox at `/api/capture` with your inbox token, and Zen transcribes and routes it), **Assistant** (hands off to Zen Assistant, which listens and acts) or **Off**.
 - Settings has a search box, a hold-to-dictate test button, a dictionary editor, and the same Export & import as the desktop: Share… sends the file by email or Drive, and opening a `.steezen.json` attachment imports it.
