@@ -13,7 +13,6 @@ import android.widget.TextView;
 import android.service.voice.VoiceInteractionSession;
 
 public class AssistSession extends VoiceInteractionSession implements Dictation.Listener {
-    private static final long SILENCE_MS = 1800;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView status;
     private boolean mine;
@@ -21,7 +20,7 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
         @Override
         public void run() {
             if (!mine || !Dictation.recording()) return;
-            if (Dictation.silentMs() > SILENCE_MS || Dictation.elapsedMs() > Dictation.HANDS_FREE_MAX_MS) send();
+            if (Dictation.elapsedMs() > Dictation.PUSH_MAX_MS) send();
             else handler.postDelayed(this, 200);
         }
     };
@@ -108,7 +107,7 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
             else status.setText(problem);
             return;
         }
-        mine = Dictation.start(getContext(), action, true, Dictation.HANDS_FREE_MAX_MS);
+        mine = Dictation.start(getContext(), action, true, Dictation.PUSH_MAX_MS);
         if (mine) handler.postDelayed(watch, 200);
         else if (!Dictation.recording()) status.setText("Couldn't start the microphone.");
     }
@@ -124,6 +123,6 @@ public class AssistSession extends VoiceInteractionSession implements Dictation.
 
     @Override
     public void state(String phase, String detail) {
-        if (status != null && "recording".equals(phase)) status.setText(detail + "\nStops after a pause, or tap Send.");
+        if (status != null && "recording".equals(phase)) status.setText(detail + "\nTap Send when you're done.");
     }
 }

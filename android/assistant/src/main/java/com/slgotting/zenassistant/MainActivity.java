@@ -29,8 +29,8 @@ public class MainActivity extends SettingsActivity {
             "agent_allow_calendar", new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR});
 
     private static final String[][] FIELDS = {
-            {"Gestures", "assistant_action", "choice", "Long-press power (assistant)", "Listens and stops after a pause, or tap Send. Needs Zen Assistant set as the default digital assistant.", ACTIONS},
-            {"Gestures", "earbud_action", "choice", "Earbud assist button", "Long-press on most Bluetooth earbuds. Stops after a pause, like the power gesture.", ACTIONS},
+            {"Gestures", "assistant_action", "choice", "Long-press power (assistant)", "Listens until you tap Send (up to ten minutes), however long you pause. Needs Zen Assistant set as the default digital assistant.", ACTIONS},
+            {"Gestures", "earbud_action", "choice", "Earbud assist button", "Long-press on most Bluetooth earbuds. Listens until you tap Send, like the power gesture.", ACTIONS},
             {"Gestures", "earbud_check", "earbud", "Does the earbud button reach Zen Assistant?", "", ""},
             {"Gestures", "earbud_media_session", "bool", "Earbud fallback: catch a long press of play/pause", "For earbuds that only send play/pause. Works until another app plays media; short presses still go to your music app (needs notification access).", ""},
             {"Gestures", "gestures_note", "note", "", "Also: the Ask Zen tile in Quick Settings (edit your tiles to add it), the Ask box at the top of this screen, and steezen-stt's volume-down gesture when it is set to Assistant.", ""},

@@ -17,8 +17,8 @@ public class MainActivity extends SettingsActivity {
 
     private static final String[][] FIELDS = {
             {"Gestures", "volume_action", "choice", "Hold volume-down", "Hold to record, release to finish. A short press still changes the volume. Dictate pastes where you are typing; Zen sends the recording to your Zen inbox." + HAND_OFF, ACTIONS},
-            {"Gestures", "assistant_action", "choice", "Long-press power (assistant)", "Starts recording and stops after a pause, or tap Send. Needs steezen-stt set as the default digital assistant; to have the power button run Zen Assistant, make Zen Assistant the default instead.", ACTIONS},
-            {"Gestures", "earbud_action", "choice", "Earbud assist button", "Long-press on most Bluetooth earbuds. Stops after a pause, like the power gesture.", ACTIONS},
+            {"Gestures", "assistant_action", "choice", "Long-press power (assistant)", "Records until you tap Send (up to ten minutes), however long you pause. Needs steezen-stt set as the default digital assistant; to have the power button run Zen Assistant, make Zen Assistant the default instead.", ACTIONS},
+            {"Gestures", "earbud_action", "choice", "Earbud assist button", "Long-press on most Bluetooth earbuds. Records until you tap Send, like the power gesture.", ACTIONS},
             {"Gestures", "earbud_check", "earbud", "Does the earbud button reach steezen-stt?", "", ""},
             {"Gestures", "earbud_media_session", "bool", "Earbud fallback: catch a long press of play/pause", "For earbuds that only send play/pause. Works until another app plays media; short presses still go to your music app (needs notification access).", ""},
             {"Services", "provider", "choice", "Main service", "Your phone sends the audio straight to this service with your own key.", "OpenAI,Groq"},

@@ -34,7 +34,7 @@ public final class Dictation {
     public static Actions actions;
     private static final long SILENCE_MS = 1800;
     public static final long HANDS_FREE_MAX_MS = 120_000;
-    private static final long PUSH_MAX_MS = 600_000;
+    public static final long PUSH_MAX_MS = 600_000;
     private static final Map<String, String[]> PHASES = Map.of(
             ZEN, new String[]{"Listening for Zen…", "Sending to Zen…", "zen"},
             ASSISTANT, new String[]{"Listening for the assistant…", "Understanding…", "hear"});
