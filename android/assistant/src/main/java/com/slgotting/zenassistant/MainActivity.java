@@ -41,7 +41,7 @@ public class MainActivity extends SettingsActivity {
             {"Assistant", "agent_max_steps", "int", "Most steps per request", "It stops and tells you when it runs out.", ""},
             {"Assistant", "agent_confirm_all", "bool", "Confirm every action", "Otherwise it asks only before sending, paying, deleting or changing settings.", ""},
             {"Assistant", "agent_speak", "bool", "Read answers aloud when earbuds or headphones are connected", "", ""},
-            {"Assistant", "agent_log", "bool", "Keep an action log", "Records what it did (tool names and targets), never screen content or message text.", ""},
+            {"Assistant", "agent_log", "bool", "Keep a history", "Shown under the Ask box: each request, its answer and the steps (tool names and targets), never screen content or message text.", ""},
             {"Assistant permissions", "agent_allow_screen", "bool", "Read the screen", "Visible text and buttons, read only during a request. Password fields are never read.", ""},
             {"Assistant permissions", "agent_allow_gestures", "bool", "Tap, type, scroll and press Back/Home", "", ""},
             {"Assistant permissions", "agent_allow_screenshots", "bool", "Send screenshots", "Only when the element list isn't enough. Off sends less data.", ""},
@@ -76,7 +76,7 @@ public class MainActivity extends SettingsActivity {
     private static final String[] TIPS = {
             "Say \"text Sam I'm running late\": it always asks before sending anything.",
             "The Stop button stays at the top of the screen while the assistant works; the notification has one too.",
-            "Action log shows everything the assistant did, and Clear log wipes it.",
+            "History, just under the Ask box, shows each request, its answer and every step; tap a request to see the steps.",
             "Add the Ask Zen tile to Quick Settings for a one-tap request from anywhere.",
             "Try \"turn on the flashlight\", \"skip this song\" or \"directions home\".",
             "Already set up steezen-stt? Export its settings (with the keys group and a passphrase) and open the file here.",
@@ -154,6 +154,7 @@ public class MainActivity extends SettingsActivity {
         askResult = text("The app steps aside while the assistant works, so it acts on the screen you were using.", 13, R.color.muted);
         askResult.setPadding(0, px(8), 0, 0);
         c.addView(askResult);
+        history();
     }
 
     @Override
@@ -164,25 +165,67 @@ public class MainActivity extends SettingsActivity {
         if (phase.equals("done")) moveTaskToBack(true);
     }
 
+    private static final int SHOWN = 5;
+    private static final Set<String> BAD = Set.of("blocked", "declined", "failed", "crashed", "stopped");
+    private boolean showAll;
+
     @Override
     protected void extras() {
-        List<String> lines = AgentLog.read(this);
-        if (!matches("assistant action log history clear privacy")) return;
-        LinearLayout c = section("Action log", "Action log (" + lines.size() + ")", false);
-        if (lines.isEmpty()) c.addView(text("Nothing yet. Every request and action the assistant takes shows here.", 13, R.color.muted));
-        java.text.DateFormat when = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
-        for (int i = lines.size() - 1; i >= Math.max(0, lines.size() - 60); i--) {
+        if (!query().isEmpty() && matches("assistant history action log past requests answers clear privacy")) history();
+    }
+
+    private List<List<JSONObject>> requests() {
+        List<List<JSONObject>> out = new java.util.ArrayList<>();
+        for (String line : AgentLog.read(this)) {
             try {
-                JSONObject e = new JSONObject(lines.get(i));
-                String outcome = e.optString("outcome");
-                int color = Set.of("blocked", "declined", "failed", "crashed").contains(outcome) ? R.color.red : e.optString("kind").equals("request") ? R.color.accent_hi : R.color.text;
-                TextView t = text(when.format(new java.util.Date(e.optLong("time"))) + "  " + e.optString("kind") + " · " + outcome + "\n" + e.optString("text"), 13, color);
-                t.setPadding(0, px(4), 0, px(4));
-                c.addView(t);
+                JSONObject e = new JSONObject(line);
+                if (e.optString("kind").equals("request") || out.isEmpty()) out.add(new java.util.ArrayList<>());
+                out.get(out.size() - 1).add(e);
             } catch (Exception ignored) {
             }
         }
-        if (!lines.isEmpty()) c.addView(button("Clear log", false, v -> new AlertDialog.Builder(this, R.style.Dialog).setTitle("Clear the action log?").setMessage("This deletes every entry on this phone.")
+        java.util.Collections.reverse(out);
+        return out;
+    }
+
+    private void history() {
+        List<List<JSONObject>> all = requests();
+        LinearLayout c = section("History", "History (" + all.size() + ")", true);
+        if (all.isEmpty()) c.addView(text(settings.optBoolean("agent_log", true) ? "Nothing yet. Each request, what the assistant did and its answer show here." : "History is off (Assistant → Keep an action log).", 13, R.color.muted));
+        java.text.DateFormat when = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+        for (List<JSONObject> r : all.subList(0, showAll ? all.size() : Math.min(SHOWN, all.size()))) {
+            JSONObject first = r.get(0);
+            boolean asked = first.optString("kind").equals("request");
+            List<JSONObject> steps = r.stream().filter(e -> !Set.of("request", "reply", "question").contains(e.optString("kind"))).collect(java.util.stream.Collectors.toList());
+            String answer = r.stream().filter(e -> Set.of("reply", "question").contains(e.optString("kind"))).map(e -> e.optString("text")).reduce((a, b) -> b).orElse("");
+            String bad = steps.stream().map(e -> e.optString("outcome")).filter(BAD::contains).collect(java.util.stream.Collectors.groupingBy(o -> o, java.util.TreeMap::new, java.util.stream.Collectors.counting())).entrySet().stream().map(o -> o.getValue() + " " + o.getKey()).collect(java.util.stream.Collectors.joining(", "));
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(0, px(8), 0, px(8));
+            item.addView(text(when.format(new java.util.Date(first.optLong("time"))) + (first.optString("outcome").equals("follow-up") ? " · your answer" : ""), 12, R.color.muted));
+            TextView said = text(asked ? first.optString("text") : "(before a request)", 15, R.color.accent_hi);
+            said.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            item.addView(said);
+            if (!answer.isEmpty()) item.addView(text(answer, 14, R.color.text));
+            TextView summary = text(steps.size() + (steps.size() == 1 ? " step" : " steps") + (bad.isEmpty() ? "" : " · " + bad) + (steps.isEmpty() ? "" : "  ▸ show"), 12, bad.isEmpty() ? R.color.muted : R.color.red);
+            item.addView(summary);
+            LinearLayout detail = new LinearLayout(this);
+            detail.setOrientation(LinearLayout.VERTICAL);
+            detail.setVisibility(android.view.View.GONE);
+            for (JSONObject e : steps) detail.addView(text("• " + e.optString("kind") + " · " + e.optString("outcome") + (e.optString("text").isEmpty() ? "" : ": " + e.optString("text")), 13, BAD.contains(e.optString("outcome")) ? R.color.red : R.color.text));
+            item.addView(detail);
+            if (!steps.isEmpty()) item.setOnClickListener(v -> {
+                boolean open = detail.getVisibility() != android.view.View.VISIBLE;
+                detail.setVisibility(open ? android.view.View.VISIBLE : android.view.View.GONE);
+                summary.setText(summary.getText().toString().replace(open ? "▸ show" : "▾ hide", open ? "▾ hide" : "▸ show"));
+            });
+            c.addView(item);
+        }
+        if (all.size() > SHOWN) c.addView(button(showAll ? "Show fewer" : "Show all " + all.size(), false, v -> {
+            showAll = !showAll;
+            rebuild();
+        }), matchWrap(px(4)));
+        if (!all.isEmpty()) c.addView(button("Clear history", false, v -> new AlertDialog.Builder(this, R.style.Dialog).setTitle("Clear the history?").setMessage("This deletes every request and answer kept on this phone.")
                 .setPositiveButton("Clear", (d, w) -> {
                     AgentLog.clear(this);
                     rebuild();
