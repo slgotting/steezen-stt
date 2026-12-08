@@ -950,7 +950,7 @@ impl App {
         self.dictionary_test(ui);
         ui.separator();
         let mut remove = None;
-        let key = self.draft.api_key(Provider::OpenAI);
+        let key = self.draft.anthropic_key();
         let mut generating = self.generating.lock().unwrap();
         for (i, rule) in self.draft.dictionary.iter_mut().enumerate() {
             let stale = generating.get(&i).is_some_and(|(word, _)| *word != rule.word);
@@ -966,7 +966,7 @@ impl App {
             let state = generating.get(&i).map(|(_, r)| r.as_ref().map(|r| r.as_ref().err().cloned().unwrap_or_default()));
             let blocked = match &state {
                 Some(None) => Some(GENERATING),
-                _ if key.is_empty() => Some("Needs an OpenAI API key (Settings → Transcription, or $OPENAI_API_KEY)"),
+                _ if key.is_empty() => Some(formatter::NO_KEY),
                 _ if rule.word.trim().is_empty() => Some("Type the correct word first"),
                 _ => None,
             };
@@ -1080,11 +1080,15 @@ impl App {
         ui.label(muted("To ask out loud, say it in your first or last two sentences, e.g. \"…and format this as Markdown.\" Only those sentences are checked, by Jev when you have a Jev key, otherwise by the model below. A request in the middle is not noticed; use the format hotkey instead.").small());
         let format_key = self.draft.format_push_to_talk.trim();
         ui.label(muted(if format_key.is_empty() { "No format hotkey set (Settings → Shortcuts).".into() } else { format!("Or hold {format_key} instead of your usual push-to-talk key.") }).small());
-        if self.draft.api_key(Provider::OpenAI).is_empty() {
-            ui.label(RichText::new("Formatting needs an OpenAI API key: add one in Settings → Transcription (choose OpenAI to see the field) or set $OPENAI_API_KEY.").color(AMBER));
+        ui.horizontal(|ui| {
+            ui.label("Anthropic API key");
+            ui.add(egui::TextEdit::singleline(&mut self.draft.anthropic_api_key).password(true).desired_width(360.0).hint_text("sk-ant-… (or $ANTHROPIC_API_KEY)"));
+        });
+        if self.draft.anthropic_key().is_empty() {
+            ui.label(RichText::new("Formatting and ✨ Generate use Claude: add an Anthropic API key above or set $ANTHROPIC_API_KEY.").color(AMBER));
         }
         ui.horizontal(|ui| {
-            ui.label("OpenAI model");
+            ui.label("Claude model");
             let (mut models, error) = {
                 let list = self.shared.format_models.lock().unwrap();
                 (list.models.clone(), list.error.clone())

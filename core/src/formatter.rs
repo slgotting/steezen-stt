@@ -1,5 +1,5 @@
 use crate::corrector;
-use crate::settings::{Alternative, DictRule, Provider, Settings};
+use crate::settings::{Alternative, DictRule, Settings};
 use regex::Regex;
 use reqwest::blocking::Client;
 use serde::{Deserialize, Serialize};
@@ -8,9 +8,13 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 const EDGE_SENTENCES: usize = 2;
-const CHAT_URL: &str = "https://api.openai.com/v1/chat/completions";
-const MODELS_URL: &str = "https://api.openai.com/v1/models";
-const NOT_CHAT: &[&str] = &["embedding", "tts", "whisper", "transcribe", "dall-e", "image", "moderation", "realtime", "audio", "sora", "davinci", "babbage"];
+const MESSAGES_URL: &str = "https://api.anthropic.com/v1/messages";
+const MODELS_URL: &str = "https://api.anthropic.com/v1/models?limit=1000";
+const API_VERSION: &str = "2026-10-21";
+const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
+const FALLBACK_MODELS: &[&str] = &["claude-opus-5-5", "claude-sonnet-5-5"];
+pub const DEFAULT_MODEL: &str = "claude-haiku-5-5";
+pub const NO_KEY: &str = "Needs an Anthropic API key (Settings → Formatting, or $ANTHROPIC_API_KEY)";
 const QUESTION: &str = "`start` holds the first sentences and `end` the last sentences of a speech-to-text dictation. Is the speaker telling the dictation app itself to format, clean up or organise this very dictation (e.g. \"put this in markdown\", \"clean this up\"), as opposed to formatting being part of what they are dictating (e.g. asking a colleague to format a report or a date)?";
 
 const DESCRIBE_PROMPT: &str = "You write entries for a speech-to-text correction dictionary. A classifier reads each entry to decide, from the surrounding sentence, whether a transcribed word should be replaced by the correct word. You get the correct word, the words speech recognition mishears it as (may be empty), the user's notes (may be empty; they say which sense of the word is meant) and project_docs (may be empty). When project_docs is given, the word is the name of the user's own project: write meaning and context from those docs (what it is and what it does, in the user's voice, e.g. \"my ...\"), never from general knowledge of similar-sounding things. Reply with a JSON object: \"meaning\": one line saying what the correct word refers to and how a speaker would use it, e.g. \"Anthropic's AI assistant, which the speaker asks, tells or uses to write, fix or analyze things\"; \"triggers\": 2-5 more words, spellings or short phrases speech recognition is likely to write instead of the correct word, not repeating the given ones (think about how the word sounds aloud, including how people actually pronounce abbreviations, and about real words that sound alike), each different from the correct word ignoring case; only sound-alikes, never synonyms, expansions or the full form of an abbreviation; \"alternatives\": for each given or new misheard word that is a real word or name with its own legitimate meaning, {\"word\", \"meaning\"} describing those meanings in one line; \"context\": one or two sentences contrasting the correct word with the alternatives so they can be told apart.";
@@ -41,12 +45,12 @@ impl ModelList {
 
 pub fn list_models(key: &str, http: &Client) -> Result<Vec<String>, String> {
     if key.is_empty() {
-        return Err("add an OpenAI API key to list models".into());
+        return Err("add an Anthropic API key to list models".into());
     }
-    let body: Value = http.get(MODELS_URL).timeout(Duration::from_secs(15)).bearer_auth(key).send().and_then(|r| r.error_for_status()).and_then(|r| r.json()).map_err(|e| e.to_string())?;
-    let mut models: Vec<String> = body["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str()).filter(|id| !NOT_CHAT.iter().any(|x| id.contains(x))).map(String::from).collect();
+    let body: Value = http.get(MODELS_URL).timeout(Duration::from_secs(15)).header("x-api-key", key).header("anthropic-version", API_VERSION).send().and_then(|r| r.error_for_status()).and_then(|r| r.json()).map_err(|e| e.to_string())?;
+    let mut models: Vec<String> = body["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str()).filter(|id| id.starts_with("claude-")).map(String::from).collect();
     models.sort();
-    if models.is_empty() { Err("OpenAI returned no chat models".into()) } else { Ok(models) }
+    if models.is_empty() { Err("Anthropic returned no models".into()) } else { Ok(models) }
 }
 
 #[derive(Debug, Deserialize)]
@@ -93,18 +97,38 @@ fn edges(text: &str) -> (String, String) {
     (join(&spans[..EDGE_SENTENCES]), join(&spans[spans.len() - EDGE_SENTENCES..]))
 }
 
-fn chat(http: &Client, key: &str, model: &str, system: &str, user: &str, schema: Option<Value>) -> Result<String, String> {
-    let mut body = json!({"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]});
+fn request(model: &str, system: &str, user: &str, schema: Option<Value>) -> Value {
+    let mut body = json!({"model": model, "max_tokens": 16000, "system": system, "messages": [{"role": "user", "content": user}]});
     if let Some(schema) = schema {
-        body["response_format"] = json!({"type": "json_schema", "json_schema": {"name": "answer", "strict": true, "schema": schema}});
+        body["output_config"] = json!({"format": {"type": "json_schema", "schema": schema}});
     }
-    let resp = http.post(CHAT_URL).bearer_auth(key).json(&body).timeout(Duration::from_secs(90)).send().map_err(|e| format!("OpenAI request failed: {e}"))?;
+    if FALLBACK_MODELS.contains(&model) {
+        body["fallbacks"] = json!("default");
+    }
+    body
+}
+
+fn reply_text(body: &Value) -> Result<String, String> {
+    let stop = body["stop_reason"].as_str().unwrap_or_default();
+    if stop != "end_turn" {
+        return Err(format!("Claude stopped with {stop}{}", body["stop_details"]["category"].as_str().map(|c| format!(" ({c})")).unwrap_or_default()));
+    }
+    let text: String = body["content"].as_array().into_iter().flatten().filter(|b| b["type"] == "text").filter_map(|b| b["text"].as_str()).collect();
+    Some(text.trim().to_string()).filter(|t| !t.is_empty()).ok_or_else(|| "Claude returned no text".into())
+}
+
+fn chat(http: &Client, key: &str, model: &str, system: &str, user: &str, schema: Option<Value>) -> Result<String, String> {
+    let mut req = http.post(MESSAGES_URL).header("x-api-key", key).header("anthropic-version", API_VERSION).json(&request(model, system, user, schema)).timeout(Duration::from_secs(90));
+    if FALLBACK_MODELS.contains(&model) {
+        req = req.header("anthropic-beta", FALLBACK_BETA);
+    }
+    let resp = req.send().map_err(|e| format!("Claude request failed: {e}"))?;
     let status = resp.status();
-    let body: Value = resp.json().map_err(|e| format!("OpenAI returned an unreadable response: {e}"))?;
+    let body: Value = resp.json().map_err(|e| format!("Claude returned an unreadable response: {e}"))?;
     if !status.is_success() {
-        return Err(format!("OpenAI error {}: {}", status.as_u16(), body["error"]["message"].as_str().unwrap_or_default()));
+        return Err(format!("Claude error {}: {}", status.as_u16(), body["error"]["message"].as_str().unwrap_or_default()));
     }
-    body["choices"][0]["message"]["content"].as_str().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).ok_or_else(|| "OpenAI returned no text".into())
+    reply_text(&body)
 }
 
 pub fn wanted(text: &str, force: bool, s: &Settings, http: &Client) -> Result<(bool, String), String> {
@@ -121,13 +145,13 @@ pub fn wanted(text: &str, force: bool, s: &Settings, http: &Client) -> Result<(b
     if !ASKED.is_match(&start) && !ASKED.is_match(&end) {
         return Ok((false, String::new()));
     }
-    let openai = s.api_key(Provider::OpenAI);
-    if openai.is_empty() {
-        return Ok((false, "You may have asked for formatting, but there is no OpenAI API key to format with".into()));
+    let claude = s.anthropic_key();
+    if claude.is_empty() {
+        return Ok((false, "You may have asked for formatting, but there is no Anthropic API key to format with".into()));
     }
     let jev = s.typesafe_key();
     if jev.is_empty() {
-        let answer = chat(http, &openai, &s.format_model, "Answer with exactly one word: yes or no.", &format!("{QUESTION}\n\nstart: {start}\nend: {end}"), None)?;
+        let answer = chat(http, &claude, &s.format_model, "Answer with exactly one word: yes or no.", &format!("{QUESTION}\n\nstart: {start}\nend: {end}"), None)?;
         let yes = answer.to_lowercase().starts_with("yes");
         return Ok((yes, format!("{} answered {}", s.format_model, if yes { "yes" } else { "no" })));
     }
@@ -142,9 +166,9 @@ pub fn wanted(text: &str, force: bool, s: &Settings, http: &Client) -> Result<(b
 }
 
 pub fn format(text: &str, s: &Settings, http: &Client) -> Result<String, String> {
-    let key = s.api_key(Provider::OpenAI);
+    let key = s.anthropic_key();
     if key.is_empty() {
-        return Err("Formatting needs an OpenAI API key (Settings → Transcription, or $OPENAI_API_KEY)".into());
+        return Err(format!("Formatting: {NO_KEY}"));
     }
     let prompt = if s.format_prompt.trim().is_empty() { DEFAULT_PROMPT } else { s.format_prompt.as_str() };
     chat(http, &key, &s.format_model, prompt, text, None)
@@ -152,7 +176,7 @@ pub fn format(text: &str, s: &Settings, http: &Client) -> Result<String, String>
 
 pub fn describe(rule: &DictRule, project_docs: Option<&str>, key: &str, model: &str, http: &Client) -> Result<Description, String> {
     if key.is_empty() {
-        return Err("Generating needs an OpenAI API key (Settings → Transcription, or $OPENAI_API_KEY)".into());
+        return Err(format!("Generating: {NO_KEY}"));
     }
     let user = json!({"word": rule.word.trim(), "misheard_as": rule.trigger_list(), "notes": rule.meaning.trim(), "project_docs": project_docs.unwrap_or_default()}).to_string();
     let object = |props: Value| json!({"type": "object", "additionalProperties": false, "required": props.as_object().unwrap().keys().collect::<Vec<_>>(), "properties": props});
@@ -160,7 +184,7 @@ pub fn describe(rule: &DictRule, project_docs: Option<&str>, key: &str, model: &
     let alternative = object(json!({"word": text, "meaning": text}));
     let schema = object(json!({"meaning": text, "triggers": {"type": "array", "items": text}, "alternatives": {"type": "array", "items": alternative}, "context": text}));
     let answer = chat(http, key, model, DESCRIBE_PROMPT, &user, Some(schema))?;
-    serde_json::from_str(&answer).map_err(|e| format!("OpenAI returned an unexpected answer: {e}"))
+    serde_json::from_str(&answer).map_err(|e| format!("Claude returned an unexpected answer: {e}"))
 }
 
 #[cfg(test)]
@@ -175,13 +199,27 @@ mod tests {
     }
 
     #[test]
+    fn claude_request_and_reply() {
+        let body = request("claude-opus-5-5", "sys", "hi", Some(json!({"type": "object"})));
+        assert_eq!(body["system"], "sys");
+        assert_eq!(body["messages"][0], json!({"role": "user", "content": "hi"}));
+        assert_eq!(body["output_config"]["format"]["type"], "json_schema");
+        assert_eq!(body["fallbacks"], "default");
+        assert!(request(DEFAULT_MODEL, "s", "u", None).get("fallbacks").is_none());
+        let ok = json!({"stop_reason": "end_turn", "content": [{"type": "thinking", "thinking": ""}, {"type": "text", "text": " done "}]});
+        assert_eq!(reply_text(&ok).unwrap(), "done");
+        let refused = json!({"stop_reason": "refusal", "stop_details": {"category": "cyber"}, "content": []});
+        assert_eq!(reply_text(&refused).unwrap_err(), "Claude stopped with refusal (cyber)");
+    }
+
+    #[test]
     fn request_in_the_middle_is_not_noticed() {
         let (start, end) = edges("One. Two. Format this nicely. Four. Five.");
         assert!(!ASKED.is_match(&format!("{start} {end}")));
     }
 
     #[test]
-    #[ignore = "calls OpenAI (and Jev when $TYPESAFE_API_KEY is set) with the saved settings"]
+    #[ignore = "calls Claude (and Jev when $TYPESAFE_API_KEY is set) with the saved settings"]
     fn live_classify_and_format() {
         let s = Settings::load();
         let http = Client::new();
@@ -199,11 +237,11 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "calls OpenAI with the saved settings"]
+    #[ignore = "calls Claude with the saved settings"]
     fn live_describe() {
         let s = Settings::load();
         let mut rule = DictRule { word: "env".into(), triggers: "envy".into(), ..DictRule::default() };
-        describe(&rule, None, &s.api_key(Provider::OpenAI), &s.format_model, &Client::new()).unwrap().apply(&mut rule);
+        describe(&rule, None, &s.anthropic_key(), &s.format_model, &Client::new()).unwrap().apply(&mut rule);
         println!("{rule:#?}");
         assert!(rule.triggers.starts_with("envy, ") && !rule.meaning.is_empty() && !rule.context.is_empty());
     }

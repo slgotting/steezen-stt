@@ -237,7 +237,7 @@ impl Shared {
     }
 
     pub fn refresh_format_models(&self) -> bool {
-        let result = formatter::list_models(&self.settings().api_key(Provider::OpenAI), &self.http);
+        let result = formatter::list_models(&self.settings().anthropic_key(), &self.http);
         let ok = result.is_ok();
         {
             let mut list = self.format_models.lock().unwrap();

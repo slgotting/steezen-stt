@@ -317,7 +317,7 @@ impl Default for Settings {
             jev_reminder: JevReminder::default(),
             format_voice: true,
             format_always: false,
-            format_model: "gpt-4.1-mini".into(),
+            format_model: crate::formatter::DEFAULT_MODEL.into(),
             format_prompt: crate::formatter::DEFAULT_PROMPT.into(),
             dictionary: serde_json::from_str(include_str!("../../assets/default_dictionary.json")).unwrap_or_default(),
             emoji_enabled: true,
@@ -401,12 +401,24 @@ impl Settings {
     pub fn load() -> Self {
         std::fs::read_to_string(config_path())
             .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
+            .and_then(|s| serde_json::from_str::<Settings>(&s).ok())
+            .map(|mut s| {
+                if !s.format_model.starts_with("claude-") {
+                    s.format_model = crate::formatter::DEFAULT_MODEL.into();
+                }
+                s
+            })
             .unwrap_or_default()
     }
 
     pub fn save(&self) -> std::io::Result<()> {
         write_private(&config_path(), serde_json::to_string_pretty(self)?.as_bytes())
+    }
+}
+
+impl Settings {
+    pub fn anthropic_key(&self) -> String {
+        non_empty_or_env(&self.anthropic_api_key, "ANTHROPIC_API_KEY")
     }
 }
 

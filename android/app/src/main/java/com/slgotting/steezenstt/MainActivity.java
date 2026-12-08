@@ -36,6 +36,7 @@ public class MainActivity extends SettingsActivity {
             {"Dictionary", "typesafe_api_key", "secret", "Jev (TypeSafe) API key", "", ""},
             {"Formatting", "format_voice", "bool", "Format when I ask for it out loud", "Say it in your first or last two sentences, e.g. \"…format this as Markdown.\"", ""},
             {"Formatting", "format_always", "bool", "Format every transcript", "", ""},
+            {"Formatting", "anthropic_api_key", "secret", "Anthropic API key", "Formatting uses Claude with this key.", ""},
             {"Zen", "zen_url", "text", "Zen address", "", ""},
             {"Zen", "zen_token", "secret", "Zen inbox token", "Zen → Tools → inbox token.", ""},
             {"Sounds", "sound_start", "bool", "Sound when recording starts", "It always vibrates briefly.", ""},
