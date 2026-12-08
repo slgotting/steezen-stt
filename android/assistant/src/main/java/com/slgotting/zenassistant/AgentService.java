@@ -10,6 +10,7 @@ import com.slgotting.steezen.common.EarbudSession;
 import com.slgotting.steezen.common.Dictation;
 
 public class AgentService extends AccessibilityService implements Dictation.Listener {
+    static volatile boolean live;
     private Agent agent;
     private EarbudSession earbuds;
     private final BroadcastReceiver receiver = new BroadcastReceiver() {
@@ -48,6 +49,7 @@ public class AgentService extends AccessibilityService implements Dictation.List
         f.addAction(Intent.ACTION_SCREEN_OFF);
         registerReceiver(receiver, f, Context.RECEIVER_NOT_EXPORTED);
         Dictation.listeners.add(this);
+        live = true;
         earbuds = new EarbudSession(this);
         syncEarbuds();
     }
@@ -73,6 +75,7 @@ public class AgentService extends AccessibilityService implements Dictation.List
         } catch (Exception ignored) {
         }
         Dictation.listeners.remove(this);
+        live = false;
         if (earbuds != null) earbuds.release();
         earbuds = null;
         if (agent != null) agent.shutdown();

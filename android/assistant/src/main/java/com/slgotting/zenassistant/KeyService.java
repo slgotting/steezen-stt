@@ -1,4 +1,4 @@
-package com.slgotting.steezenstt;
+package com.slgotting.zenassistant;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.BroadcastReceiver;
@@ -19,13 +19,12 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.TextView;
 import com.slgotting.steezen.common.Core;
 import com.slgotting.steezen.common.Dictation;
-import com.slgotting.steezen.common.EarbudSession;
 import com.slgotting.steezen.common.R;
 
 public class KeyService extends AccessibilityService implements Dictation.Listener {
+    static final String PASTE = "com.slgotting.zenassistant.PASTE";
     private static final long HOLD_MS = 350;
     private static KeyService instance;
-    private EarbudSession earbuds;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean started;
     private String action = "Off";
@@ -36,6 +35,18 @@ public class KeyService extends AccessibilityService implements Dictation.Listen
         handedOff = !started && Dictation.ASSISTANT.equals(action);
     };
     private final Runnable hide = () -> showPill(null, 0);
+    private final BroadcastReceiver paste = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            String text = i.getStringExtra("text");
+            boolean clip = i.getBooleanExtra("clip", true);
+            boolean enter = Core.settings().optBoolean("output_enter");
+            handler.postDelayed(() -> {
+                String how = insert(text, clip, enter) ? (enter ? "Pasted + Enter" : "Pasted") : (clip ? "Copied (no text box to paste into)" : "No text box to paste into");
+                if (Core.settings().optBoolean("notify_complete") || !how.startsWith("Pasted")) Dictation.toast(c, how + ": " + text);
+            }, 250);
+        }
+    };
     private final BroadcastReceiver screenOff = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -54,26 +65,15 @@ public class KeyService extends AccessibilityService implements Dictation.Listen
     protected void onServiceConnected() {
         instance = this;
         Dictation.listeners.add(this);
-        earbuds = new EarbudSession(this);
         registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
-        syncEarbuds();
-    }
-
-    static void syncEarbuds() {
-        KeyService s = instance;
-        if (s == null || s.earbuds == null) return;
-        try {
-            s.earbuds.sync();
-        } catch (Exception e) {
-            Dictation.toast(s, "Earbud button fallback failed: " + e.getMessage());
-        }
+        registerReceiver(paste, new IntentFilter(PASTE), Context.RECEIVER_NOT_EXPORTED);
     }
 
     @Override
     public boolean onUnbind(android.content.Intent intent) {
         Dictation.listeners.remove(this);
         unregisterReceiver(screenOff);
-        if (earbuds != null) earbuds.release();
+        unregisterReceiver(paste);
         instance = null;
         return super.onUnbind(intent);
     }
@@ -149,6 +149,10 @@ public class KeyService extends AccessibilityService implements Dictation.Listen
     @Override
     public void state(String phase, String detail) {
         handler.removeCallbacks(hide);
+        if (AgentService.live) {
+            showPill(null, 0);
+            return;
+        }
         switch (phase) {
             case "recording" -> showPill("● " + detail, getColor(R.color.red));
             case "working" -> showPill(detail, getColor(R.color.accent));

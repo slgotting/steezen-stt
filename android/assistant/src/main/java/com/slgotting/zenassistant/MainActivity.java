@@ -21,7 +21,7 @@ import java.util.Set;
 import org.json.JSONObject;
 
 public class MainActivity extends SettingsActivity {
-    private static final String ACTIONS = "Off,Assistant,Zen";
+    private static final String ACTIONS = "Off,Assistant,Dictate,Zen";
     private static final Map<String, String[]> PERMS = Map.of(
             "agent_allow_calls", new String[]{Manifest.permission.CALL_PHONE},
             "agent_allow_sms", new String[]{Manifest.permission.SEND_SMS},
@@ -29,11 +29,12 @@ public class MainActivity extends SettingsActivity {
             "agent_allow_calendar", new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR});
 
     private static final String[][] FIELDS = {
+            {"Gestures", "volume_action", "choice", "Hold volume-down", "Hold to record, release to finish; a short press still changes the volume. Dictate types what you said where you are typing; Assistant does it for you; Zen sends it to your Zen inbox. Needs Zen push-to-talk (Setup).", ACTIONS},
             {"Gestures", "assistant_action", "choice", "Long-press power (assistant)", "Listens until you tap Send or press power (up to ten minutes), however long you pause; volume up cancels. Needs Zen Assistant set as the default digital assistant.", ACTIONS},
             {"Gestures", "earbud_action", "choice", "Earbud assist button", "Long-press on most Bluetooth earbuds. Listens until you tap Send, like the power gesture.", ACTIONS},
             {"Gestures", "earbud_check", "earbud", "Does the earbud button reach Zen Assistant?", "", ""},
             {"Gestures", "earbud_media_session", "bool", "Earbud fallback: catch a long press of play/pause", "For earbuds that only send play/pause. Works until another app plays media; short presses still go to your music app (needs notification access).", ""},
-            {"Gestures", "gestures_note", "note", "", "Also: the Ask Zen tile in Quick Settings (edit your tiles to add it), the Ask box at the top of this screen, and steezen-stt's volume-down gesture when it is set to Assistant.", ""},
+            {"Gestures", "gestures_note", "note", "", "Also: the Ask Zen tile in Quick Settings (edit your tiles to add it) and the Ask box at the top of this screen.", ""},
             {"Assistant", "assistant_note", "note", "", "Zen Assistant answers a spoken or typed request by operating the phone with Claude. What leaves the phone: your request and, only while it runs, what the assistant reads (screen elements, notifications, contacts), sent straight to Anthropic with your key. Nothing from the screen is stored. It asks before sending, paying, deleting or changing settings, shows a Stop button the whole time, and never acts on the lock screen.", ""},
             {"Assistant", "anthropic_api_key", "secret", "Anthropic API key", "console.anthropic.com → API keys.", ""},
             {"Assistant", "agent_model", "choice", "Model", "Opus is the most careful; Haiku is the fastest and cheapest.", "@models"},
@@ -63,8 +64,14 @@ public class MainActivity extends SettingsActivity {
             {"Hearing you", "groq_model", "text", "Groq model", "e.g. whisper-large-v3-turbo", ""},
             {"Hearing you", "language", "text", "Language", "Blank detects it; or a code such as en.", ""},
             {"Hearing you", "prompt", "text", "Prompt", "Names and words to bias the transcription toward (contacts, apps).", ""},
-            {"Hearing you", "corrector_enabled", "bool", "Fix dictionary words with Jev", "Same dictionary as steezen-stt; import it from there.", ""},
+            {"Hearing you", "corrector_enabled", "bool", "Fix dictionary words with Jev", "Same dictionary as the desktop app; import it from there.", ""},
             {"Hearing you", "typesafe_api_key", "secret", "Jev (TypeSafe) API key", "", ""},
+            {"Dictation", "output_clipboard", "bool", "Copy transcript to clipboard", "", ""},
+            {"Dictation", "output_cursor", "bool", "Paste into the focused text box", "Uses Zen push-to-talk.", ""},
+            {"Dictation", "output_enter", "bool", "Press Enter after pasting", "Sends the message in most chat apps.", ""},
+            {"Dictation", "notify_complete", "bool", "Show the transcript after pasting", "Errors and copy-only results always show.", ""},
+            {"Dictation", "format_voice", "bool", "Format when I ask for it out loud", "Say it in your first or last two sentences, e.g. \"…format this as Markdown.\" Uses Claude with your Anthropic key.", ""},
+            {"Dictation", "format_always", "bool", "Format every transcript", "", ""},
             {"Zen", "zen_url", "text", "Zen address", "", ""},
             {"Zen", "zen_token", "secret", "Zen inbox token", "Zen → Tools → inbox token.", ""},
             {"Sounds", "sound_start", "bool", "Sound when listening starts", "It always vibrates briefly.", ""},
@@ -79,7 +86,8 @@ public class MainActivity extends SettingsActivity {
             "History, just under the Ask box, shows each request, its answer and every step; tap a request to see the steps.",
             "Add the Ask Zen tile to Quick Settings for a one-tap request from anywhere.",
             "Try \"turn on the flashlight\", \"skip this song\" or \"directions home\".",
-            "Already set up steezen-stt? Export its settings (with the keys group and a passphrase) and open the file here.",
+            "Hold volume-down in any app to dictate (Gestures → Hold volume-down); a quick press still changes the volume.",
+            "Coming from steezen-stt? Export its settings (keys and dictionary, with a passphrase) and open the file here, then uninstall it.",
             "When it asks you a question, tap Answer to reply out loud.",
     };
 
@@ -104,6 +112,7 @@ public class MainActivity extends SettingsActivity {
     protected Object[][] setupSteps() {
         return new Object[][]{
                 {"Turn on Zen phone control (accessibility service)", AgentBridge.enabled(this, AgentService.class), "Open settings", (Runnable) () -> restricted("Turn on Zen phone control", "Zen phone control", new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},
+                {"Volume-down push-to-talk and pasting: turn on Zen push-to-talk", AgentBridge.enabled(this, KeyService.class) || "Off".equals(settings.optString("volume_action", "Dictate")), "Open settings", (Runnable) () -> restricted("Turn on Zen push-to-talk", "Zen push-to-talk", new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))},
                 {"Add your Anthropic API key (Assistant section)", !settings.optString("anthropic_api_key").trim().isEmpty(), "Show", (Runnable) () -> search.setText("Anthropic")},
                 {"Add a speech-to-text key (Hearing you section)", !settings.optString("openai_api_key").trim().isEmpty() || !settings.optString("groq_api_key").trim().isEmpty(), "Show", (Runnable) () -> search.setText("API key")},
                 {"Long-press power: make Zen Assistant the default digital assistant", assistantSet(), "Open settings", (Runnable) () -> startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))},

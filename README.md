@@ -11,7 +11,7 @@ Native Rust (egui), one binary. Uses about 40 MB of private memory when idle and
 
 ## Layout
 
-A Cargo workspace: `core/` is the shared library (settings, cloud and local transcription, Jev dictionary, formatting, latency, settings export/import), the root crate is the desktop app, and `android/` holds the two phone apps (steezen-stt and Zen Assistant, see Android below) with their JNI bridge in `android/rust/`.
+A Cargo workspace: `core/` is the shared library (settings, cloud and local transcription, Jev dictionary, formatting, latency, settings export/import), the root crate is the desktop app, and `android/` holds the phone app (Zen Assistant, see Android below) with its JNI bridge in `android/rust/`.
 
 ## Build
 
@@ -113,35 +113,21 @@ Settings → Export & import writes the groups you tick (dictionary, services & 
 
 ## Android
 
-`android/` holds two separate phone apps built from one Gradle project:
+The phone app is **Zen Assistant** (`android/assistant`, package `com.slgotting.zenassistant`): dictation and a phone assistant in one app. `android/common` is a library with recording, the JNI bridge to the Rust core, the power-button/earbud assist gesture and the settings screen, and the Rust core (`core/` plus `android/rust`, one `libsteezen_mobile.so`) sends audio straight from the phone to OpenAI or Groq with your own key.
 
-| Module | App | Package | What it is |
-|---|---|---|---|
-| `android/app` | **steezen-stt** | `com.slgotting.steezenstt` | Dictation: volume-down push-to-talk, paste into any text box, Zen capture. |
-| `android/assistant` | **Zen Assistant** | `com.slgotting.zenassistant` | A digital assistant that operates the phone for you by voice or text. |
-| `android/common` | (library) | | Recording, the JNI bridge to the Rust core, the power-button/earbud assist gesture, and the settings screen both apps use. |
+Until 0.6.0 (2026-12-08) dictation was a second phone app, steezen-stt (`com.slgotting.steezenstt`). It was kept apart so the dictation app would not hold phone-control permissions, but Zen Assistant asks for each of those only when you turn on the toggle that needs it, and two apps meant choosing which one owned the power button. The desktop app is still called steezen-stt. Moving from the old phone app: export its settings there (keys and dictionary, with a passphrase), open the file in Zen Assistant, then uninstall steezen-stt.
 
-Both run the same Rust core (`core/` plus `android/rust`, one `libsteezen_mobile.so`), so audio goes straight from the phone to OpenAI or Groq with your own key.
+### Dictation
 
-### Why two apps in one repo, not a fork
-
-Zen Assistant is a separate app: it has its own install, icon, settings, permissions and processes, and you can uninstall either one without touching the other. steezen-stt no longer asks for calls, SMS, contacts, calendar or alarms, and no longer contains phone control at all.
-
-They stay in this repository and share code rather than being a fork, because about 80% of what the assistant needs is the speech pipeline: transcription with a fallback service, the Jev dictionary, Zen upload, the settings file and Export & import, the assist gesture, earbud handling and the settings UI. A fork would copy all of that, and every fix (such as the whisper error -6 fix) would have to be made twice and would drift. A Gradle library module gives each app only the shared pieces it uses, so the separation is real at install time and the code is still written once. (The one-repository-per-project rule points the same way.)
-
-### steezen-stt
-
-- **Hold volume-down** in any app: records while held, then pastes the transcript into the focused text box (and presses Enter if that is on). A short press still changes the volume. Needs the *steezen-stt push-to-talk* accessibility service.
-- **Long-press power** (with steezen-stt as the default digital assistant): records until you tap Send or press power (up to ten minutes); pauses never end it, and volume up cancels.
-- **Earbud assist button** (long-press on most Bluetooth earbuds): Android sends it as a voice-command intent, which steezen-stt handles. Settings → Gestures shows whether this phone routes it to steezen-stt or to another app. For earbuds that only send play/pause, an optional fallback keeps a media session that turns a long press into the gesture and passes short presses on to your music app (needs notification access); it works until another app plays media.
-- Each gesture can be set to **Dictate**, **Zen** (uploads the recording to your Zen inbox at `/api/capture` with your inbox token, and Zen transcribes and routes it), **Assistant** (hands off to Zen Assistant, which listens and acts) or **Off**.
-- Settings has a search box, a hold-to-dictate test button, a dictionary editor, and the same Export & import as the desktop: Share… sends the file by email or Drive, and opening a `.steezen.json` attachment imports it.
+- **Hold volume-down** in any app: records while held, then pastes the transcript into the focused text box (and presses Enter if that is on). A short press still changes the volume. Needs the *Zen push-to-talk* accessibility service, which only reads the focused text box to paste into it; it is separate from *Zen phone control*, so dictation works without letting the assistant act on the phone.
+- Every gesture (hold volume-down, long-press power, the earbud assist button) can be **Dictate**, **Assistant**, **Zen** (uploads the recording to your Zen inbox at `/api/capture` with your inbox token) or **Off**. Volume-down starts as Dictate; power and earbud start as Assistant.
+- Output settings under *Dictation*: copy to the clipboard, paste into the focused box, press Enter, show the transcript; formatting with Claude when you ask out loud or always. The Jev dictionary and Export & import work as on the desktop.
 
 ### Zen Assistant
 
 Zen Assistant takes a spoken or typed request and has Claude operate the phone. It calls the Anthropic API directly from the phone with your own key (Claude Opus 5.5 at low effort by default, with server-side refusal fallback on), so screen steps don't go through a server. Notes, ideas and long tasks go to Zen with `send_to_zen`.
 
-- **Ways to ask:** long-press power (with Zen Assistant as the default digital assistant), the earbud assist button, the *Ask Zen* Quick Settings tile, the Ask box and hold-to-ask button at the top of its screen, or steezen-stt's volume-down gesture set to Assistant. Each gesture can be Assistant, Zen or Off; power and earbud start as Assistant.
+- **Ways to ask:** long-press power (with Zen Assistant as the default digital assistant), the earbud assist button, the *Ask Zen* Quick Settings tile, the Ask box and hold-to-ask button at the top of its screen, or hold volume-down set to Assistant.
 - **Its own process.** The agent is an accessibility service, *Zen phone control*, in a separate `:agent` process, with the listening pill, Stop button and confirmation sheet drawn there too. The agent loop runs under a crash guard and pauses itself after 3 errors in 10 minutes.
 - **What it can do:** read the screen (numbered elements), tap, long-press, type, scroll, swipe, Back/Home/Recents/notifications/Quick Settings; open apps and links, search the web, start directions, open the camera; look up contacts, call, text; set alarms, timers and reminders; read and add calendar events; read notifications; play/pause/skip whatever is playing, set any volume, switch the ringer to normal/vibrate/silent; the flashlight; copy to the clipboard; open any settings page (Wi-Fi, Bluetooth, display, Do Not Disturb and more) and change it on screen; take screenshots (off by default); send to Zen. Each group is a toggle under *Assistant permissions*, and an Android permission is only asked for when you turn on the toggle that needs it.
 - **What Android doesn't allow:** apps can't switch Wi-Fi, Bluetooth, mobile data or brightness directly any more (Android 10+), so it opens the settings page or panel and taps the switch, and that tap goes through the confirmation sheet like any settings change. Silent mode needs Do Not Disturb access, which it opens for you the first time.
@@ -151,19 +137,18 @@ Zen Assistant takes a spoken or typed request and has Claude operate the phone. 
 - **Privacy:** only your request and what the current request reads leave the phone: the audio to your speech-to-text service, everything else only to Anthropic. Nothing from the screen is stored. The history keeps request text, answers, tool names and targets (message text only as a length). It can be turned off (Assistant → Keep a history) and cleared with Clear history.
 - Answers show in a card, and are read aloud when earbuds or headphones are connected. If it asks a question, tap Answer within 2 minutes to continue the same conversation.
 - Setup lists what is still missing: Zen phone control, the Anthropic key, a speech-to-text key, the default-assistant role, notification access, the battery-optimisation exemption, and exact alarms for reminders. Each step explains Android 13+ "restricted setting" (App info → ⋮ → Allow restricted settings), which sideloaded apps hit for accessibility and notification access.
-- Its settings are its own file. To reuse steezen-stt's keys, export them there (keys group, with a passphrase) and open the file in Zen Assistant. An empty key in an imported file never wipes a key already set.
+- An empty key in an imported settings file never wipes a key already set.
 
-Only one app can be the default digital assistant. Make Zen Assistant the default if holding power should do things on the phone for you (call, text, timers, settings, ask Claude), or steezen-stt if holding power should only dictate text. steezen-stt's volume-down push-to-talk works either way, so a common setup is Zen Assistant as the default assistant plus steezen-stt for dictation.
+Make Zen Assistant the default digital assistant so long-press power reaches it; what power does (Assistant, Dictate, Zen) is the Gestures setting.
 
 Build and install (needs the Android SDK and NDK 29, `cargo install cargo-ndk`, and the Android Rust targets):
 
 ```sh
-scripts/android.sh                    # build both APKs
-scripts/android.sh install            # also adb install both on the connected phone
-scripts/android.sh install assistant  # build both, install only Zen Assistant (or: app)
+scripts/android.sh          # build the APK
+scripts/android.sh install  # also adb install it on the connected phone
 ```
 
-The APKs are signed with the local debug key, for sideloading. steezen-stt's version follows the root `Cargo.toml`; Zen Assistant's is in `android/assistant/VERSION`.
+The APK is signed with the local debug key, for sideloading. Its version is in `android/assistant/VERSION`.
 
 ## Data
 

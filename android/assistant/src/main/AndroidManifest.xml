@@ -61,6 +61,14 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/agent_service" />
         </service>
 
+        <service android:name=".KeyService" android:exported="true" android:label="Zen push-to-talk" android:process=":agent"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/key_service" />
+        </service>
+
         <service android:name="com.slgotting.steezen.common.Notifs" android:process=":agent" tools:node="merge" />
         <activity android:name="com.slgotting.steezen.common.VoiceLaunchActivity" android:process=":agent" tools:node="merge" />
         <service android:name="com.slgotting.steezen.common.RecordService" android:process=":agent" tools:node="merge" />
