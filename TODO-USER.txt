@@ -44,7 +44,18 @@
   Status: open
 
 - [ ] Add an Anthropic API key for AI formatting and ✨ Generate
-  Needed: a Claude API key (platform.claude.com > API keys) in steezen-stt: Settings → Formatting → Anthropic API key on the desktop (or $ANTHROPIC_API_KEY), and Formatting → Anthropic API key in the steezen-stt phone app (Zen Assistant already has it under Assistant).
+  Needed: a Claude API key (platform.claude.com > API keys) in steezen-stt: Settings → Formatting → Anthropic API key on the desktop (or $ANTHROPIC_API_KEY), and Assistant → Anthropic API key in Zen Assistant on the phone.
   Why: formatting, the say-it-out-loud format check (when there is no Jev key) and the dictionary's ✨ Generate moved from OpenAI to Claude on 2026-12-08, to spend Claude credits instead. Until a key is set they say a key is missing; transcription is unaffected and still uses OpenAI/Groq/local.
   Steps: paste the key in the field above, then press ⟳ Refresh list beside the Claude model to load the model list (default claude-haiku-5-5; the saved gpt-4.1-mini was replaced automatically).
+  Status: open.
+
+- [ ] Move to the merged phone app and uninstall steezen-stt from the phone
+  Needed: Zen Assistant 0.6.0 (installed 2026-12-08) now does dictation too, so the steezen-stt phone app is no longer needed.
+  Why: your dictionary, keys and output settings live in steezen-stt's own settings file on the phone; Zen Assistant cannot read another app's files, so they come across only through Export & import.
+  Steps:
+    1. In steezen-stt on the phone: Export & import → tick Keys and Dictionary (and anything else) → passphrase → Share… / save the file.
+    2. Open that file with Zen Assistant and enter the passphrase.
+    3. In Zen Assistant, Setup → "turn on Zen push-to-talk" (Android may say "restricted setting": App info → ⋮ → Allow restricted settings).
+    4. Hold volume-down in a text box and check it pastes.
+    5. Uninstall steezen-stt (long-press its icon → Uninstall); its push-to-talk service would otherwise also catch volume-down.
   Status: open.
