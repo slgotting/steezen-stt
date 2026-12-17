@@ -256,8 +256,15 @@ fn match_case(original: &str, replacement: &str) -> String {
     }
 }
 
+fn always(rule: &DictRule) -> bool {
+    rule.threshold <= 0.0
+}
+
 fn replacement(c: &Candidate) -> Option<String> {
     let choice = c.choice.as_ref()?;
+    if always(c.rule) {
+        return (choice != &c.word).then(|| choice.clone());
+    }
     if c.probability < c.rule.threshold as f64 {
         return None;
     }
@@ -274,6 +281,10 @@ pub fn correct(text: &str, rules: &[DictRule], key: &str, model: &str, cache: &C
     {
         let data = cache.data.lock().unwrap();
         for c in candidates.iter_mut() {
+            if always(c.rule) {
+                (c.choice, c.probability) = (Some(c.rule.word.trim().to_string()), 1.0);
+                continue;
+            }
             match data.get(&cache_key(c)) {
                 Some((choice, p)) => (c.choice, c.probability, c.cached) = (Some(choice.clone()), *p, true),
                 None => pending.push(c),
@@ -352,6 +363,15 @@ mod tests {
         assert_eq!(stub("Cloud fixed it.", &|_| ("Claude".into(), 0.9)), "Claude fixed it.");
         assert_eq!(stub("cloud fixed it.", &|_| ("Claude".into(), 0.3)), "cloud fixed it.");
         assert_eq!(stub("Open a JASON file.", &|_| ("JSON".into(), 0.9)), "Open a JSON file.");
+    }
+
+    #[test]
+    fn threshold_zero_always_replaces_with_exact_case() {
+        let mut rules = rules();
+        rules.push(DictRule { enabled: true, word: "steezen-stt".into(), triggers: "steezen stt, steezinstt".into(), meaning: String::new(), alternatives: Vec::new(), threshold: 0.0, context: String::new() });
+        let (out, fixes) = correct("Steezen STT and steezinSTT.", &rules, "", "", &Cache::load(std::env::temp_dir().join("steezen-no-cache.json")), &reqwest::blocking::Client::new()).unwrap();
+        assert_eq!(out, "steezen-stt and steezen-stt.");
+        assert_eq!(fixes.len(), 2);
     }
 
     #[test]

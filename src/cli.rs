@@ -80,3 +80,18 @@ pub fn emoji(args: &[String]) -> i32 {
     }
     0
 }
+
+pub fn correct(args: &[String]) -> i32 {
+    let s = Settings::load();
+    let cache = steezen_core::corrector::Cache::load(std::env::temp_dir().join("steezen-stt-correct-cache.json"));
+    match steezen_core::corrector::correct(&args.join(" "), &s.dictionary, &s.typesafe_key(), &s.corrector_model, &cache, &reqwest::blocking::Client::new()) {
+        Ok((text, _)) => {
+            println!("{text}");
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}

@@ -1481,7 +1481,7 @@ fn rule_editor(ui: &mut Ui, rule: &mut DictRule, i: usize, blocked: Option<&str>
         ui.add(egui::TextEdit::multiline(&mut rule.context).desired_rows(2).desired_width(field).hint_text("context that helps tell the meanings apart"));
         ui.end_row();
         ui.label("Threshold");
-        ui.add(egui::Slider::new(&mut rule.threshold, 0.0..=1.0));
+        ui.add(egui::Slider::new(&mut rule.threshold, 0.0..=1.0)).on_hover_text("How sure Jev must be before replacing. 0 always replaces, exactly as written, without asking Jev: use it for names that are never anything else.");
         ui.end_row();
     });
     ui.label(RichText::new("Other legitimate meanings of the misheard word (kept when they fit better):").small());
