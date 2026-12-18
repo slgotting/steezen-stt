@@ -44,3 +44,5 @@ Added a Project folders setting: dictionary Generate finds a folder named like t
 	- Is there a way we can make that app check certain directories for context when we go to generate these things, or like maybe I could tell the app which directories it should search for when looking for references to apps or app names or something like that.
 Added the emoji dictionary: spoken "<name> emoji" becomes the emoji on desktop and phone, with Settings → Emoji, transcribe --emoji and steezen-stt emoji (0.9.0, 0.9.1).
 	- Add a dictionary of emojis I might say to the Steezen STT app: if I say an emoji's words followed by "emoji" (meditating emoji, crying laughing emoji), it puts in that emoji. A find and replace, not Jev.
+Added a "Push to talk → audio file" hotkey (Alt+Shift+R): saves the clip to clips/ and copies its path instead of transcribing (0.14.0).
+	- I want a new hotkey for recording: instead of copying the transcription output, copy the audio file, or the path to the audio file.
