@@ -80,9 +80,10 @@ const FEEDBACK_TOGGLES: [Toggle; 7] = [
 
 type Field = fn(&mut Settings) -> &mut String;
 
-const SHORTCUTS: [(&str, &str, Field); 4] = [
+const SHORTCUTS: [(&str, &str, Field); 5] = [
     ("Push to talk", "Hold to record; release to transcribe.", |s| &mut s.push_to_talk),
     ("Push to talk + format", "Hold to record; release to transcribe and have AI format the text as Markdown.", |s| &mut s.format_push_to_talk),
+    ("Push to talk → audio file", "Hold to record; release to save the clip as a WAV file and copy its path to the clipboard. Nothing is transcribed.", |s| &mut s.audio_push_to_talk),
     ("Toggle recording", "Press once to start, again to stop. Optional.", |s| &mut s.toggle_shortcut),
     ("Cancel recording", "Discard the current recording. Optional.", |s| &mut s.cancel_shortcut),
 ];

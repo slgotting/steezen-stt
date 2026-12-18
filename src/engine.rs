@@ -14,8 +14,15 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Transcribe,
+    Format,
+    AudioPath,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cmd {
-    PttDown(bool),
+    PttDown(Mode),
     PttUp,
     Toggle,
     Cancel,
@@ -365,7 +372,7 @@ const AUTOREPEAT_GRACE: Duration = Duration::from_millis(60);
 fn run(shared: Arc<Shared>, rx: Receiver<Cmd>) {
     let mut recording: Option<audio::Recording> = None;
     let mut pending_stop: Option<Instant> = None;
-    let mut format = false;
+    let mut mode = Mode::Transcribe;
     loop {
         let timeout = pending_stop.map_or(Duration::from_secs(5), |t| t.saturating_duration_since(Instant::now()));
         let cmd = match rx.recv_timeout(timeout) {
@@ -376,16 +383,16 @@ fn run(shared: Arc<Shared>, rx: Receiver<Cmd>) {
         let settings = shared.settings();
         match cmd {
             Some(Cmd::PttDown(_)) if pending_stop.take().is_some() => {}
-            Some(Cmd::PttDown(f)) if recording.is_none() => {
+            Some(Cmd::PttDown(m)) if recording.is_none() => {
                 recording = start(&shared, &settings);
-                format = f;
+                mode = m;
             }
             Some(Cmd::PttUp) if recording.is_some() => pending_stop = Some(Instant::now() + AUTOREPEAT_GRACE),
             Some(Cmd::Toggle) => match recording.take() {
-                Some(rec) => stop(&shared, &settings, rec, format),
+                Some(rec) => stop(&shared, &settings, rec, mode),
                 None => {
                     recording = start(&shared, &settings);
-                    format = false;
+                    mode = Mode::Transcribe;
                 }
             },
             Some(Cmd::Cancel) => {
@@ -400,7 +407,7 @@ fn run(shared: Arc<Shared>, rx: Receiver<Cmd>) {
             None => {
                 if pending_stop.take().is_some()
                     && let Some(rec) = recording.take() {
-                        stop(&shared, &settings, rec, format);
+                        stop(&shared, &settings, rec, mode);
                     }
                 if settings.local_unload_minutes > 0 {
                     shared.local.unload_if_idle(Duration::from_secs(settings.local_unload_minutes as u64 * 60));
@@ -426,7 +433,20 @@ fn start(shared: &Arc<Shared>, settings: &Settings) -> Option<audio::Recording> 
     }
 }
 
-fn stop(shared: &Arc<Shared>, settings: &Settings, rec: audio::Recording, format: bool) {
+pub fn clips_dir() -> std::path::PathBuf {
+    data_dir().join("clips")
+}
+
+fn copy_clip(shared: &Arc<Shared>, samples: &[f32]) {
+    let path = clips_dir().join(format!("{}.wav", chrono::Local::now().format("%Y%m%d-%H%M%S-%3f")));
+    let result = write_private(&path, &audio::wav_bytes(samples, WHISPER_RATE)).map_err(|e| e.to_string()).and_then(|()| shared.output.copy(&path.to_string_lossy()));
+    match result {
+        Ok(()) => shared.set_notice(format!("Audio path copied: {}", path.display()), false),
+        Err(e) => shared.set_notice(format!("Couldn't save or copy the audio clip: {e}"), true),
+    }
+}
+
+fn stop(shared: &Arc<Shared>, settings: &Settings, rec: audio::Recording, mode: Mode) {
     *shared.recording_since.lock().unwrap() = None;
     let (samples, elapsed) = rec.finish();
     play_if(settings.sound_stop, Sound::Stop);
@@ -434,8 +454,11 @@ fn stop(shared: &Arc<Shared>, settings: &Settings, rec: audio::Recording, format
         shared.set_notice("Recording too short; ignored", false);
         return;
     }
+    if mode == Mode::AudioPath {
+        return copy_clip(shared, &samples);
+    }
     let audio = save_recording(&samples, settings.keep_recordings);
-    process(shared.clone(), settings.clone(), samples, format, audio);
+    process(shared.clone(), settings.clone(), samples, mode == Mode::Format, audio);
 }
 
 fn process(shared: Arc<Shared>, settings: Settings, samples: Vec<f32>, format: bool, audio: Option<String>) {
