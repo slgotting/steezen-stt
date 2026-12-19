@@ -303,7 +303,7 @@ impl Default for Settings {
             cancel_shortcut: String::new(),
             format_push_to_talk: "Alt+Shift+F".into(),
             audio_push_to_talk: "Alt+Shift+R".into(),
-            note_toggle: "Alt+Shift+N".into(),
+            note_toggle: "Alt+Shift+S".into(),
             copy_notes: "Alt+Shift+C".into(),
             output_clipboard: true,
             output_cursor: true,
