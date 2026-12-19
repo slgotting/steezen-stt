@@ -1,7 +1,7 @@
 use crate::bundle;
 use crate::corrector;
 use crate::formatter::{self, Description};
-use crate::engine::{Cmd, Entry, KeyCheck, Phase, Shared, Step, StepState, fmt_ms, hello_path, recordings_dir};
+use crate::engine::{Cmd, Entry, KeyCheck, Mode, Phase, notes_count, notes_path, Shared, Step, StepState, fmt_ms, hello_path, recordings_dir};
 use crate::latency::{self, Latency};
 use crate::projects;
 use crate::hotkeys::{self, Hotkeys};
@@ -80,11 +80,13 @@ const FEEDBACK_TOGGLES: [Toggle; 7] = [
 
 type Field = fn(&mut Settings) -> &mut String;
 
-const SHORTCUTS: [(&str, &str, Field); 5] = [
+const SHORTCUTS: [(&str, &str, Field); 7] = [
     ("Push to talk", "Hold to record; release to transcribe.", |s| &mut s.push_to_talk),
     ("Push to talk + format", "Hold to record; release to transcribe and have AI format the text as Markdown.", |s| &mut s.format_push_to_talk),
     ("Push to talk → audio file", "Hold to record; release to save the clip as a WAV file and copy its path to the clipboard. Nothing is transcribed.", |s| &mut s.audio_push_to_talk),
     ("Toggle recording", "Press once to start, again to stop. Optional.", |s| &mut s.toggle_shortcut),
+    ("Notes toggle", "Press once to start, again to stop. The transcript is added as a bullet to your notes list instead of being pasted.", |s| &mut s.note_toggle),
+    ("Copy notes", "Copy the whole notes list to the clipboard, then start a fresh list (the old one is archived).", |s| &mut s.copy_notes),
     ("Cancel recording", "Discard the current recording. Optional.", |s| &mut s.cancel_shortcut),
 ];
 
@@ -426,7 +428,7 @@ impl App {
         ui.vertical_centered(|ui| {
             ui.add_space(8.0);
             if record_button(ui, phase).on_hover_text("Click to start or stop recording").clicked() {
-                self.shared.send(Cmd::Toggle);
+                self.shared.send(Cmd::Toggle(Mode::Transcribe));
             }
             let since = *self.shared.recording_since.lock().unwrap();
             let status = match (phase, since) {
@@ -450,6 +452,7 @@ impl App {
                 ui.label(RichText::new(e).color(RED));
             }
             notice(ui, &self.shared);
+            self.notes_line(ui);
         });
         ui.add_space(12.0);
         let latest = self.shared.history.lock().unwrap().last().cloned();
@@ -457,6 +460,30 @@ impl App {
             ui.label(bold("Latest transcript", 15.0).color(MUTED));
             card(ui, |ui| entry_body(ui, &self.shared, &e));
         }
+    }
+
+    fn notes_line(&mut self, ui: &mut Ui) {
+        let n = notes_count();
+        if n == 0 && self.draft.note_toggle.trim().is_empty() {
+            return;
+        }
+        ui.horizontal(|ui| {
+            let text = match (n, self.draft.copy_notes.trim()) {
+                (0, _) => format!("Notes: none yet · {} to add one", self.draft.note_toggle),
+                (n, "") => format!("Notes: {n}"),
+                (n, key) => format!("Notes: {n} · {key} copies them"),
+            };
+            let width = 360.0;
+            ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+            ui.label(RichText::new(text).color(MUTED));
+            if n > 0 && ui.small_button("Copy").on_hover_text("Copy the list and start a fresh one").clicked() {
+                self.shared.send(Cmd::CopyNotes);
+            }
+            let path = notes_path();
+            if ui.small_button("Open").on_hover_text(path.display().to_string()).clicked() {
+                reveal(if n > 0 { &path } else { path.parent().unwrap() });
+            }
+        });
     }
 
     fn jev_banner(&mut self, ui: &mut Ui) {

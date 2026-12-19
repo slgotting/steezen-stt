@@ -18,14 +18,16 @@ pub enum Mode {
     Transcribe,
     Format,
     AudioPath,
+    Note,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cmd {
     PttDown(Mode),
     PttUp,
-    Toggle,
+    Toggle(Mode),
     Cancel,
+    CopyNotes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -345,7 +347,7 @@ impl Shared {
     pub fn retry(self: &Arc<Self>, name: &str) {
         let settings = Settings { output_cursor: false, output_clipboard: true, ..self.settings() };
         match std::fs::read(recordings_dir().join(name)).map_err(|e| e.to_string()).and_then(|b| audio::read_wav(&b)) {
-            Ok((samples, rate)) => process(self.clone(), settings, audio::resample(&samples, rate, WHISPER_RATE), false, Some(name.to_string())),
+            Ok((samples, rate)) => process(self.clone(), settings, audio::resample(&samples, rate, WHISPER_RATE), Mode::Transcribe, Some(name.to_string())),
             Err(e) => self.set_notice(format!("Couldn't read recording {name}: {e}"), true),
         }
     }
@@ -388,13 +390,14 @@ fn run(shared: Arc<Shared>, rx: Receiver<Cmd>) {
                 mode = m;
             }
             Some(Cmd::PttUp) if recording.is_some() => pending_stop = Some(Instant::now() + AUTOREPEAT_GRACE),
-            Some(Cmd::Toggle) => match recording.take() {
+            Some(Cmd::Toggle(m)) => match recording.take() {
                 Some(rec) => stop(&shared, &settings, rec, mode),
                 None => {
                     recording = start(&shared, &settings);
-                    mode = Mode::Transcribe;
+                    mode = m;
                 }
             },
+            Some(Cmd::CopyNotes) => copy_notes(&shared),
             Some(Cmd::Cancel) => {
                 pending_stop = None;
                 if recording.take().is_some() {
@@ -446,6 +449,45 @@ fn copy_clip(shared: &Arc<Shared>, samples: &[f32]) {
     }
 }
 
+pub fn notes_path() -> std::path::PathBuf {
+    data_dir().join("notes.md")
+}
+
+pub fn notes_count() -> usize {
+    std::fs::read_to_string(notes_path()).map_or(0, |t| t.lines().filter(|l| l.starts_with("- ")).count())
+}
+
+fn add_note(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    std::io::Write::write_all(&mut opts.open(path)?, format!("- {}\n", text.split_whitespace().collect::<Vec<_>>().join(" ")).as_bytes())
+}
+
+fn copy_notes(shared: &Arc<Shared>) {
+    let path = notes_path();
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    if text.trim().is_empty() {
+        return shared.set_notice("No notes to copy yet", false);
+    }
+    if let Err(e) = shared.output.copy(text.trim_end()) {
+        return shared.set_notice(format!("Couldn't copy the notes: {e}"), true);
+    }
+    let archive = data_dir().join("notes-archive").join(format!("{}.md", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    let moved = std::fs::create_dir_all(archive.parent().unwrap()).and_then(|()| std::fs::rename(&path, &archive));
+    let n = text.lines().filter(|l| l.starts_with("- ")).count();
+    match moved {
+        Ok(()) => shared.set_notice(format!("Copied {n} notes. The list starts fresh; the old one is in {}", archive.display()), false),
+        Err(e) => shared.set_notice(format!("Copied {n} notes, but couldn't clear the list: {e}"), true),
+    }
+    shared.repaint();
+}
+
 fn stop(shared: &Arc<Shared>, settings: &Settings, rec: audio::Recording, mode: Mode) {
     *shared.recording_since.lock().unwrap() = None;
     let (samples, elapsed) = rec.finish();
@@ -458,14 +500,14 @@ fn stop(shared: &Arc<Shared>, settings: &Settings, rec: audio::Recording, mode: 
         return copy_clip(shared, &samples);
     }
     let audio = save_recording(&samples, settings.keep_recordings);
-    process(shared.clone(), settings.clone(), samples, mode == Mode::Format, audio);
+    process(shared.clone(), settings.clone(), samples, mode, audio);
 }
 
-fn process(shared: Arc<Shared>, settings: Settings, samples: Vec<f32>, format: bool, audio: Option<String>) {
+fn process(shared: Arc<Shared>, settings: Settings, samples: Vec<f32>, mode: Mode, audio: Option<String>) {
     shared.jobs.fetch_add(1, Ordering::SeqCst);
     shared.repaint();
     std::thread::spawn(move || {
-        let (entry, late) = pipeline(&shared, &settings, &samples, format, audio);
+        let (entry, late) = pipeline(&shared, &settings, &samples, mode, audio);
         shared.jobs.fetch_sub(1, Ordering::SeqCst);
         let time = entry.as_ref().map(|e| e.time);
         if let Some(entry) = entry {
@@ -529,13 +571,13 @@ fn fallback_notifier(shared: &Arc<Shared>) -> transcribe::Notify {
     })
 }
 
-fn pipeline(shared: &Arc<Shared>, s: &Settings, samples: &[f32], force_format: bool, audio: Option<String>) -> (Option<Entry>, Option<std::sync::mpsc::Receiver<Msg>>) {
+fn pipeline(shared: &Arc<Shared>, s: &Settings, samples: &[f32], mode: Mode, audio: Option<String>) -> (Option<Entry>, Option<std::sync::mpsc::Receiver<Msg>>) {
     let mut late = None;
-    let entry = transcribe_and_deliver(shared, s, samples, force_format, audio, &mut late);
+    let entry = transcribe_and_deliver(shared, s, samples, mode, audio, &mut late);
     (entry, late)
 }
 
-fn transcribe_and_deliver(shared: &Arc<Shared>, s: &Settings, samples: &[f32], force_format: bool, audio: Option<String>, late: &mut Option<std::sync::mpsc::Receiver<Msg>>) -> Option<Entry> {
+fn transcribe_and_deliver(shared: &Arc<Shared>, s: &Settings, samples: &[f32], mode: Mode, audio: Option<String>, late: &mut Option<std::sync::mpsc::Receiver<Msg>>) -> Option<Entry> {
     let timeout = Duration::from_secs(s.script_timeout_secs.max(1) as u64);
     let mut warnings = Vec::new();
     let mut entry = Entry {
@@ -670,7 +712,8 @@ fn transcribe_and_deliver(shared: &Arc<Shared>, s: &Settings, samples: &[f32], f
             text = replaced;
         }
     }
-    match formatter::wanted(&text, force_format, s, &shared.http) {
+    let wanted = if mode == Mode::Note { Ok((false, String::new())) } else { formatter::wanted(&text, mode == Mode::Format, s, &shared.http) };
+    match wanted {
         Ok((false, why)) if !why.is_empty() => step(&mut entry.steps, "Format · not asked", why, StepState::Skipped),
         Ok((false, _)) => {}
         Ok((true, why)) => {
@@ -706,12 +749,15 @@ fn transcribe_and_deliver(shared: &Arc<Shared>, s: &Settings, samples: &[f32], f
     entry.text = text;
 
     let delivered = match (s.output_cursor, s.output_clipboard) {
+        _ if mode == Mode::Note => "Added to notes",
         (true, _) if s.output_enter => "Pasted + Enter",
         (true, _) => "Pasted",
         (false, true) => "Copied",
         (false, false) => "Saved to history",
     };
-    match shared.output.deliver(&entry.text, s) {
+    let result = if mode == Mode::Note { add_note(&notes_path(), &entry.text).map_err(|e| format!("Couldn't add the note: {e}")) } else { shared.output.deliver(&entry.text, s) };
+    match result {
+        Ok(()) if mode == Mode::Note => step(&mut entry.steps, delivered, format!("Note {} in {}", notes_count(), notes_path().display()), StepState::Ok),
         Ok(()) => step(&mut entry.steps, delivered, format!("{delivered}{}", if s.output_cursor && s.output_clipboard { ", and left on the clipboard" } else { "" }), StepState::Ok),
         Err(e) => {
             step(&mut entry.steps, format!("{delivered} · failed"), e.clone(), StepState::Failed);
@@ -739,6 +785,15 @@ fn transcribe_and_deliver(shared: &Arc<Shared>, s: &Settings, samples: &[f32], f
 mod tests {
     use super::*;
     use crate::transcribe::Timing;
+
+    #[test]
+    fn notes_are_one_bullet_per_recording() {
+        let path = std::env::temp_dir().join(format!("steezen-notes-test-{}/notes.md", std::process::id()));
+        add_note(&path, "first  thought\nwith a break").unwrap();
+        add_note(&path, " second ").unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "- first thought with a break\n- second\n");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
 
     #[test]
     fn probe_summary_averages_only_good_replies() {

@@ -209,6 +209,8 @@ pub struct Settings {
     pub cancel_shortcut: String,
     pub format_push_to_talk: String,
     pub audio_push_to_talk: String,
+    pub note_toggle: String,
+    pub copy_notes: String,
 
     pub output_clipboard: bool,
     pub output_cursor: bool,
@@ -301,6 +303,8 @@ impl Default for Settings {
             cancel_shortcut: String::new(),
             format_push_to_talk: "Alt+Shift+F".into(),
             audio_push_to_talk: "Alt+Shift+R".into(),
+            note_toggle: "Alt+Shift+N".into(),
+            copy_notes: "Alt+Shift+C".into(),
             output_clipboard: true,
             output_cursor: true,
             output_enter: false,

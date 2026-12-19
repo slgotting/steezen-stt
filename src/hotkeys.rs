@@ -9,18 +9,19 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Ptt(Mode),
-    Toggle,
-    Cancel,
+    Press(Cmd),
 }
 
 type Getter = fn(&Settings) -> &str;
 
-const ACTIONS: [(Action, Getter); 5] = [
+const ACTIONS: [(Action, Getter); 7] = [
     (Action::Ptt(Mode::Transcribe), |s| &s.push_to_talk),
     (Action::Ptt(Mode::Format), |s| &s.format_push_to_talk),
     (Action::Ptt(Mode::AudioPath), |s| &s.audio_push_to_talk),
-    (Action::Toggle, |s| &s.toggle_shortcut),
-    (Action::Cancel, |s| &s.cancel_shortcut),
+    (Action::Press(Cmd::Toggle(Mode::Transcribe)), |s| &s.toggle_shortcut),
+    (Action::Press(Cmd::Toggle(Mode::Note)), |s| &s.note_toggle),
+    (Action::Press(Cmd::CopyNotes), |s| &s.copy_notes),
+    (Action::Press(Cmd::Cancel), |s| &s.cancel_shortcut),
 ];
 
 const RETRY: Duration = Duration::from_secs(2);
@@ -50,8 +51,7 @@ impl Hotkeys {
             let cmd = match (action, e.state) {
                 (Action::Ptt(mode), HotKeyState::Pressed) => Cmd::PttDown(mode),
                 (Action::Ptt(_), HotKeyState::Released) => Cmd::PttUp,
-                (Action::Toggle, HotKeyState::Pressed) => Cmd::Toggle,
-                (Action::Cancel, HotKeyState::Pressed) => Cmd::Cancel,
+                (Action::Press(cmd), HotKeyState::Pressed) => cmd,
                 _ => return,
             };
             shared.send(cmd);

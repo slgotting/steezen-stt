@@ -1,4 +1,4 @@
-use crate::engine::{Cmd, Phase, Shared};
+use crate::engine::{Cmd, Mode, Phase, Shared};
 use std::sync::Arc;
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -85,7 +85,7 @@ fn install_handlers(shared: Arc<Shared>) {
     let menu_shared = shared.clone();
     MenuEvent::set_event_handler(Some(move |e: MenuEvent| match e.id.as_ref() {
         "show" => show_window(&menu_shared),
-        "toggle" => menu_shared.send(Cmd::Toggle),
+        "toggle" => menu_shared.send(Cmd::Toggle(Mode::Transcribe)),
         "quit" => quit(&menu_shared),
         _ => {}
     }));
