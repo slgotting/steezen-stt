@@ -453,6 +453,17 @@ pub fn notes_path() -> std::path::PathBuf {
     data_dir().join("notes.md")
 }
 
+pub fn notes_archive_dir() -> std::path::PathBuf {
+    data_dir().join("notes-archive")
+}
+
+pub fn note_lists() -> Vec<std::path::PathBuf> {
+    let mut old: Vec<_> = std::fs::read_dir(notes_archive_dir()).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "md")).collect();
+    old.sort_unstable_by(|a, b| b.cmp(a));
+    let current = notes_path();
+    current.exists().then_some(current).into_iter().chain(old).collect()
+}
+
 pub fn notes_count() -> usize {
     std::fs::read_to_string(notes_path()).map_or(0, |t| t.lines().filter(|l| l.starts_with("- ")).count())
 }
@@ -484,7 +495,7 @@ fn finish_notes(shared: &Arc<Shared>, settings: &Settings) {
     if copy && let Err(e) = shared.output.copy(text.trim_end()) {
         return shared.set_notice(format!("Couldn't copy the notes: {e}"), true);
     }
-    let archive = data_dir().join("notes-archive").join(format!("{}.md", chrono::Local::now().format("%Y%m%d-%H%M%S")));
+    let archive = notes_archive_dir().join(format!("{}.md", chrono::Local::now().format("%Y%m%d-%H%M%S")));
     let moved = std::fs::create_dir_all(archive.parent().unwrap()).and_then(|()| std::fs::rename(&path, &archive));
     let n = text.lines().filter(|l| l.starts_with("- ")).count();
     match moved {

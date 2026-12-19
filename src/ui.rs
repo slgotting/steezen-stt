@@ -1,7 +1,7 @@
 use crate::bundle;
 use crate::corrector;
 use crate::formatter::{self, Description};
-use crate::engine::{Cmd, Entry, KeyCheck, Mode, Phase, notes_count, notes_path, Shared, Step, StepState, fmt_ms, hello_path, recordings_dir};
+use crate::engine::{Cmd, Entry, KeyCheck, Mode, Phase, note_lists, notes_count, notes_path, Shared, Step, StepState, fmt_ms, hello_path, recordings_dir};
 use crate::latency::{self, Latency};
 use crate::projects;
 use crate::hotkeys::{self, Hotkeys};
@@ -20,6 +20,7 @@ const GENERATING: &str = "Generating…";
 enum Page {
     Home,
     History,
+    Lists,
     Stats,
     Settings,
 }
@@ -39,7 +40,7 @@ enum Section {
     General,
 }
 
-const PAGES: [(Page, &str); 4] = [(Page::Home, "Home"), (Page::History, "History"), (Page::Stats, "Stats"), (Page::Settings, "Settings")];
+const PAGES: [(Page, &str); 5] = [(Page::Home, "Home"), (Page::History, "History"), (Page::Lists, "Lists"), (Page::Stats, "Stats"), (Page::Settings, "Settings")];
 
 const SECTIONS: [(Section, &str, &str); 11] = [
     (Section::Transcription, "Transcription", "Where your audio goes and which model turns it into text."),
@@ -102,6 +103,7 @@ pub struct App {
     format_filter: String,
     autostart: crate::autostart::Status,
     page: Page,
+    lists_page: usize,
     section: Section,
     hotkeys: Hotkeys,
     tray: Tray,
@@ -175,6 +177,7 @@ impl App {
             draft,
             dirty_since: None,
             page: Page::Home,
+            lists_page: 0,
             section: Section::Transcription,
             hotkeys,
             tray,
@@ -350,6 +353,7 @@ impl eframe::App for App {
         egui::CentralPanel::default().frame(egui::Frame::central_panel(ui.style()).inner_margin(PADDING)).show(ui, |ui| match self.page {
             Page::Home => self.home(ui),
             Page::History => self.history(ui),
+            Page::Lists => self.lists(ui),
             Page::Stats => {
                 self.baseline_card(ui);
                 stats_page(ui, &self.shared.latency);
@@ -647,6 +651,57 @@ impl App {
             ui.ctx().request_repaint_after(Duration::from_millis(200));
         }
         ui.add_space(8.0);
+    }
+
+    fn lists(&mut self, ui: &mut Ui) {
+        const PER_PAGE: usize = 5;
+        let lists = note_lists();
+        let pages = lists.len().div_ceil(PER_PAGE).max(1);
+        self.lists_page = self.lists_page.min(pages - 1);
+        ui.horizontal(|ui| {
+            ui.label(bold("Notes lists", 20.0).color(TEXT));
+            ui.label(muted(format!("{} lists", lists.len())));
+        });
+        if lists.is_empty() {
+            ui.label(muted(format!("No lists yet. {} records a note.", self.draft.note_toggle)));
+            return;
+        }
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            for path in lists.iter().skip(self.lists_page * PER_PAGE).take(PER_PAGE) {
+                let text = std::fs::read_to_string(path).unwrap_or_default();
+                let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+                let title = match chrono::NaiveDateTime::parse_from_str(&stem, "%Y%m%d-%H%M%S") {
+                    _ if *path == notes_path() => "Current list".into(),
+                    Ok(t) => format!("Finished {}", t.format("%b %-d, %-I:%M %p")),
+                    Err(_) => stem.to_string(),
+                };
+                card(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(bold(title, 15.0).color(TEXT));
+                        ui.label(muted(format!("{} notes", text.lines().filter(|l| l.starts_with("- ")).count())));
+                        if ui.button("Copy list").clicked() {
+                            match self.shared.output.copy(text.trim_end()) {
+                                Ok(()) => self.shared.set_notice("List copied", false),
+                                Err(e) => self.shared.set_notice(format!("Couldn't copy the list: {e}"), true),
+                            }
+                        }
+                    });
+                    ui.label(RichText::new(text.trim_end()).color(TEXT));
+                });
+            }
+            if pages > 1 {
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(self.lists_page > 0, egui::Button::new("← Newer")).clicked() {
+                        self.lists_page -= 1;
+                    }
+                    ui.label(muted(format!("Page {} of {pages}", self.lists_page + 1)));
+                    if ui.add_enabled(self.lists_page + 1 < pages, egui::Button::new("Older →")).clicked() {
+                        self.lists_page += 1;
+                    }
+                });
+            }
+        });
+        notice(ui, &self.shared);
     }
 
     fn history(&mut self, ui: &mut Ui) {
