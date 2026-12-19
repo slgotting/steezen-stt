@@ -63,6 +63,10 @@ const OUTPUT_TOGGLES: [Toggle; 3] = [
     ("Press Enter after pasting", "Send an Enter keystroke after the text is pasted (e.g. to submit a chat message).", |s| &mut s.output_enter),
 ];
 
+const NOTES_TOGGLES: [Toggle; 1] = [
+    ("Keep the notes list on the clipboard", "On: every note copies the whole list, so you can paste it any time, and the reset hotkey only starts the list over. Off: notes stay in the file until the reset hotkey copies the list and starts it over.", |s| &mut s.notes_on_clipboard),
+];
+
 const FORMAT_TOGGLES: [Toggle; 2] = [
     ("Format when I ask for it out loud", "Say it in your first or last two sentences, e.g. \"…format this as Markdown.\" A request in the middle of a dictation is not noticed.", |s| &mut s.format_voice),
     ("Format every transcript", "Clean up every transcript, with no hotkey or spoken request needed.", |s| &mut s.format_always),
@@ -86,7 +90,7 @@ const SHORTCUTS: [(&str, &str, Field); 7] = [
     ("Push to talk → audio file", "Hold to record; release to save the clip as a WAV file and copy its path to the clipboard. Nothing is transcribed.", |s| &mut s.audio_push_to_talk),
     ("Toggle recording", "Press once to start, again to stop. Optional.", |s| &mut s.toggle_shortcut),
     ("Notes toggle", "Press once to start, again to stop. The transcript is added as a bullet to your notes list instead of being pasted.", |s| &mut s.note_toggle),
-    ("Copy notes", "Copy the whole notes list to the clipboard, then start a fresh list (the old one is archived).", |s| &mut s.copy_notes),
+    ("Reset notes list", "Start the notes list over (the old one is archived). With \"Keep the notes list on the clipboard\" off, it copies the list first.", |s| &mut s.copy_notes),
     ("Cancel recording", "Discard the current recording. Optional.", |s| &mut s.cancel_shortcut),
 ];
 
@@ -468,15 +472,17 @@ impl App {
             return;
         }
         ui.horizontal(|ui| {
+            let live = self.draft.notes_on_clipboard;
             let text = match (n, self.draft.copy_notes.trim()) {
                 (0, _) => format!("Notes: none yet · {} to add one", self.draft.note_toggle),
-                (n, "") => format!("Notes: {n}"),
-                (n, key) => format!("Notes: {n} · {key} copies them"),
+                (n, "") => format!("Notes: {n}{}", if live { " (on the clipboard)" } else { "" }),
+                (n, key) => format!("Notes: {n}{} · {key} {}", if live { " (on the clipboard)" } else { "" }, if live { "starts over" } else { "copies them" }),
             };
             let width = 360.0;
             ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
             ui.label(RichText::new(text).color(MUTED));
-            if n > 0 && ui.small_button("Copy").on_hover_text("Copy the list and start a fresh one").clicked() {
+            let (button, hover) = if live { ("Start over", "Archive the list and start a fresh one") } else { ("Copy", "Copy the list and start a fresh one") };
+            if n > 0 && ui.small_button(button).on_hover_text(hover).clicked() {
                 self.shared.send(Cmd::CopyNotes);
             }
             let path = notes_path();
@@ -932,6 +938,7 @@ impl App {
                 ui.end_row();
             }
         });
+        toggles(ui, &mut self.draft, &NOTES_TOGGLES);
         for e in &self.hotkeys.errors {
             ui.label(RichText::new(e).color(RED));
         }

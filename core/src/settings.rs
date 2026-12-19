@@ -211,6 +211,7 @@ pub struct Settings {
     pub audio_push_to_talk: String,
     pub note_toggle: String,
     pub copy_notes: String,
+    pub notes_on_clipboard: bool,
 
     pub output_clipboard: bool,
     pub output_cursor: bool,
@@ -305,6 +306,7 @@ impl Default for Settings {
             audio_push_to_talk: "Alt+Shift+R".into(),
             note_toggle: "Alt+Shift+S".into(),
             copy_notes: "Alt+Shift+C".into(),
+            notes_on_clipboard: true,
             output_clipboard: true,
             output_cursor: true,
             output_enter: false,

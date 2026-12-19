@@ -397,7 +397,7 @@ fn run(shared: Arc<Shared>, rx: Receiver<Cmd>) {
                     mode = m;
                 }
             },
-            Some(Cmd::CopyNotes) => copy_notes(&shared),
+            Some(Cmd::CopyNotes) => finish_notes(&shared, &settings),
             Some(Cmd::Cancel) => {
                 pending_stop = None;
                 if recording.take().is_some() {
@@ -469,21 +469,27 @@ fn add_note(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     std::io::Write::write_all(&mut opts.open(path)?, format!("- {}\n", text.split_whitespace().collect::<Vec<_>>().join(" ")).as_bytes())
 }
 
-fn copy_notes(shared: &Arc<Shared>) {
+fn copy_notes_list(shared: &Shared) -> Result<(), String> {
+    let text = std::fs::read_to_string(notes_path()).map_err(|e| e.to_string())?;
+    shared.output.copy(text.trim_end())
+}
+
+fn finish_notes(shared: &Arc<Shared>, settings: &Settings) {
     let path = notes_path();
     let text = std::fs::read_to_string(&path).unwrap_or_default();
     if text.trim().is_empty() {
-        return shared.set_notice("No notes to copy yet", false);
+        return shared.set_notice("The notes list is already empty", false);
     }
-    if let Err(e) = shared.output.copy(text.trim_end()) {
+    let copy = !settings.notes_on_clipboard;
+    if copy && let Err(e) = shared.output.copy(text.trim_end()) {
         return shared.set_notice(format!("Couldn't copy the notes: {e}"), true);
     }
     let archive = data_dir().join("notes-archive").join(format!("{}.md", chrono::Local::now().format("%Y%m%d-%H%M%S")));
     let moved = std::fs::create_dir_all(archive.parent().unwrap()).and_then(|()| std::fs::rename(&path, &archive));
     let n = text.lines().filter(|l| l.starts_with("- ")).count();
     match moved {
-        Ok(()) => shared.set_notice(format!("Copied {n} notes. The list starts fresh; the old one is in {}", archive.display()), false),
-        Err(e) => shared.set_notice(format!("Copied {n} notes, but couldn't clear the list: {e}"), true),
+        Ok(()) => shared.set_notice(format!("{}The list starts fresh; the old one is in {}", if copy { format!("Copied {n} notes. ") } else { String::new() }, archive.display()), false),
+        Err(e) => shared.set_notice(format!("Couldn't clear the notes list: {e}"), true),
     }
     shared.repaint();
 }
@@ -749,15 +755,18 @@ fn transcribe_and_deliver(shared: &Arc<Shared>, s: &Settings, samples: &[f32], m
     entry.text = text;
 
     let delivered = match (s.output_cursor, s.output_clipboard) {
+        _ if mode == Mode::Note && s.notes_on_clipboard => "Added to notes · list copied",
         _ if mode == Mode::Note => "Added to notes",
         (true, _) if s.output_enter => "Pasted + Enter",
         (true, _) => "Pasted",
         (false, true) => "Copied",
         (false, false) => "Saved to history",
     };
-    let result = if mode == Mode::Note { add_note(&notes_path(), &entry.text).map_err(|e| format!("Couldn't add the note: {e}")) } else { shared.output.deliver(&entry.text, s) };
+    let result = if mode == Mode::Note {
+        add_note(&notes_path(), &entry.text).map_err(|e| format!("Couldn't add the note: {e}")).and_then(|()| if s.notes_on_clipboard { copy_notes_list(shared).map_err(|e| format!("Note added, but couldn't copy the list: {e}")) } else { Ok(()) })
+    } else { shared.output.deliver(&entry.text, s) };
     match result {
-        Ok(()) if mode == Mode::Note => step(&mut entry.steps, delivered, format!("Note {} in {}", notes_count(), notes_path().display()), StepState::Ok),
+        Ok(()) if mode == Mode::Note => step(&mut entry.steps, delivered, format!("Note {} in {}{}", notes_count(), notes_path().display(), if s.notes_on_clipboard { "; the whole list is on the clipboard" } else { "" }), StepState::Ok),
         Ok(()) => step(&mut entry.steps, delivered, format!("{delivered}{}", if s.output_cursor && s.output_clipboard { ", and left on the clipboard" } else { "" }), StepState::Ok),
         Err(e) => {
             step(&mut entry.steps, format!("{delivered} · failed"), e.clone(), StepState::Failed);
