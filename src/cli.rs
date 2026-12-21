@@ -84,8 +84,23 @@ pub fn emoji(args: &[String]) -> i32 {
 pub fn correct(args: &[String]) -> i32 {
     let s = Settings::load();
     let cache = steezen_core::corrector::Cache::load(std::env::temp_dir().join("steezen-stt-correct-cache.json"));
-    match steezen_core::corrector::correct(&args.join(" "), &s.dictionary, &s.typesafe_key(), &s.corrector_model, &cache, &reqwest::blocking::Client::new()) {
-        Ok((text, _)) => {
+    print_result(steezen_core::corrector::correct(&args.join(" "), &s.dictionary, &s.typesafe_key(), &s.corrector_model, &cache, &reqwest::blocking::Client::new()).map(|(t, _)| t))
+}
+
+pub fn clean_notes(args: &[String]) -> i32 {
+    let list = match args.first().map(std::fs::read_to_string) {
+        Some(Ok(t)) => t,
+        _ => {
+            eprintln!("usage: steezen-stt clean-notes <notes.md>");
+            return 2;
+        }
+    };
+    print_result(steezen_core::formatter::clean_notes(&list, &Settings::load(), &reqwest::blocking::Client::new()))
+}
+
+fn print_result(result: Result<String, String>) -> i32 {
+    match result {
+        Ok(text) => {
             println!("{text}");
             0
         }

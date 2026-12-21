@@ -1,7 +1,7 @@
 use crate::bundle;
 use crate::corrector;
 use crate::formatter::{self, Description};
-use crate::engine::{Cmd, Entry, KeyCheck, Mode, Phase, latest_finished_list, note_lists, notes_count, notes_path, Shared, Step, StepState, fmt_ms, hello_path, recordings_dir};
+use crate::engine::{Cmd, Entry, KeyCheck, Mode, Phase, cleaned_path, latest_finished_list, note_lists, notes_count, notes_path, Shared, Step, StepState, fmt_ms, hello_path, recordings_dir};
 use crate::latency::{self, Latency};
 use crate::projects;
 use crate::hotkeys::{self, Hotkeys};
@@ -64,8 +64,9 @@ const OUTPUT_TOGGLES: [Toggle; 3] = [
     ("Press Enter after pasting", "Send an Enter keystroke after the text is pasted (e.g. to submit a chat message).", |s| &mut s.output_enter),
 ];
 
-const NOTES_TOGGLES: [Toggle; 1] = [
+const NOTES_TOGGLES: [Toggle; 2] = [
     ("Keep the notes list on the clipboard", "On: every note copies the whole list, so you can paste it any time, and the reset hotkey only starts the list over. Off: notes stay in the file until the reset hotkey copies the list and starts it over.", |s| &mut s.notes_on_clipboard),
+    ("Clean up lists before copying", "The reset hotkey sends the list to Claude (the model in Settings → Formatting; with no Anthropic API key it uses your Claude plan through the claude command), which drops recordings that weren't notes (game reactions, talking to someone) and tidies the rest, then copies the cleaned list. The original is kept, and the copy-original hotkey copies it.", |s| &mut s.clean_notes),
 ];
 
 const FORMAT_TOGGLES: [Toggle; 2] = [
@@ -85,13 +86,14 @@ const FEEDBACK_TOGGLES: [Toggle; 7] = [
 
 type Field = fn(&mut Settings) -> &mut String;
 
-const SHORTCUTS: [(&str, &str, Field); 7] = [
+const SHORTCUTS: [(&str, &str, Field); 8] = [
     ("Push to talk", "Hold to record; release to transcribe.", |s| &mut s.push_to_talk),
     ("Push to talk + format", "Hold to record; release to transcribe and have AI format the text as Markdown.", |s| &mut s.format_push_to_talk),
     ("Push to talk → audio file", "Hold to record; release to save the clip as a WAV file and copy its path to the clipboard. Nothing is transcribed.", |s| &mut s.audio_push_to_talk),
     ("Toggle recording", "Press once to start, again to stop. Optional.", |s| &mut s.toggle_shortcut),
     ("Notes toggle", "Press once to start, again to stop. The transcript is added as a bullet to your notes list instead of being pasted.", |s| &mut s.note_toggle),
-    ("Reset notes list", "Start the notes list over (the old one is archived). With \"Keep the notes list on the clipboard\" off, it copies the list first.", |s| &mut s.copy_notes),
+    ("Reset notes list", "Start the notes list over (the old one is archived). With \"Clean up lists before copying\" on, it copies a cleaned-up list; otherwise, with \"Keep the notes list on the clipboard\" off, it copies the list first.", |s| &mut s.copy_notes),
+    ("Copy original notes list", "Copy the notes list exactly as transcribed: the current list, or the last finished one if the current list is empty.", |s| &mut s.copy_notes_raw),
     ("Cancel recording", "Discard the current recording. Optional.", |s| &mut s.cancel_shortcut),
 ];
 
@@ -104,6 +106,7 @@ pub struct App {
     autostart: crate::autostart::Status,
     page: Page,
     lists_page: usize,
+    show_original: std::collections::HashSet<std::path::PathBuf>,
     section: Section,
     hotkeys: Hotkeys,
     tray: Tray,
@@ -178,6 +181,7 @@ impl App {
             dirty_since: None,
             page: Page::Home,
             lists_page: 0,
+            show_original: Default::default(),
             section: Section::Transcription,
             hotkeys,
             tray,
@@ -477,15 +481,20 @@ impl App {
         }
         ui.horizontal(|ui| {
             let live = self.draft.notes_on_clipboard;
+            let (verb, button, hover) = match (self.draft.clean_notes, live) {
+                (true, _) => ("cleans up and copies them", "Clean up + copy", "Have Claude clean up the list, copy it and start a fresh one"),
+                (false, true) => ("starts over", "Start over", "Archive the list and start a fresh one"),
+                (false, false) => ("copies them", "Copy", "Copy the list and start a fresh one"),
+            };
+            let on_clip = if live { " (on the clipboard)" } else { "" };
             let text = match (n, self.draft.copy_notes.trim()) {
                 (0, _) => format!("Notes: none yet · {} to add one", self.draft.note_toggle),
-                (n, "") => format!("Notes: {n}{}", if live { " (on the clipboard)" } else { "" }),
-                (n, key) => format!("Notes: {n}{} · {key} {}", if live { " (on the clipboard)" } else { "" }, if live { "starts over" } else { "copies them" }),
+                (n, "") => format!("Notes: {n}{on_clip}"),
+                (n, key) => format!("Notes: {n}{on_clip} · {key} {verb}"),
             };
             let width = 360.0;
             ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
             ui.label(RichText::new(text).color(MUTED));
-            let (button, hover) = if live { ("Start over", "Archive the list and start a fresh one") } else { ("Copy", "Copy the list and start a fresh one") };
             if n > 0 && ui.small_button(button).on_hover_text(hover).clicked() {
                 self.shared.send(Cmd::CopyNotes);
             }
@@ -493,7 +502,7 @@ impl App {
             if ui.small_button("Open").on_hover_text(path.display().to_string()).clicked() {
                 reveal(if n > 0 { &path } else { path.parent().unwrap() });
             }
-            if let Some(last) = latest_finished_list() && ui.small_button("Open latest").on_hover_text(format!("The last finished list: {}", last.display())).clicked() {
+            if let Some(last) = latest_finished_list().map(|p| Some(cleaned_path(&p)).filter(|c| c.exists()).unwrap_or(p)) && ui.small_button("Open latest").on_hover_text(format!("The last finished list: {}", last.display())).clicked() {
                 reveal(&last);
             }
         });
@@ -671,7 +680,9 @@ impl App {
         }
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for path in lists.iter().skip(self.lists_page * PER_PAGE).take(PER_PAGE) {
-                let text = std::fs::read_to_string(path).unwrap_or_default();
+                let cleaned = std::fs::read_to_string(cleaned_path(path)).ok();
+                let original = cleaned.is_none() || self.show_original.contains(path);
+                let text = if original { std::fs::read_to_string(path).unwrap_or_default() } else { cleaned.clone().unwrap_or_default() };
                 let stem = path.file_stem().unwrap_or_default().to_string_lossy();
                 let title = match chrono::NaiveDateTime::parse_from_str(&stem, "%Y%m%d-%H%M%S") {
                     _ if *path == notes_path() => "Current list".into(),
@@ -682,6 +693,13 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label(bold(title, 15.0).color(TEXT));
                         ui.label(muted(format!("{} notes", text.lines().filter(|l| l.starts_with("- ")).count())));
+                        if cleaned.is_some() {
+                            for (label, show) in [("Cleaned", false), ("Original", true)] {
+                                if ui.selectable_label(original == show, label).clicked() && original != show {
+                                    if show { self.show_original.insert(path.clone()); } else { self.show_original.remove(path); }
+                                }
+                            }
+                        }
                         if ui.button("Copy list").clicked() {
                             match self.shared.output.copy(text.trim_end()) {
                                 Ok(()) => self.shared.set_notice("List copied", false),

@@ -24,6 +24,7 @@ fn main() -> eframe::Result<()> {
         Some("transcribe") => std::process::exit(cli::transcribe(&args[1..])),
         Some("emoji") => std::process::exit(cli::emoji(&args[1..])),
         Some("correct") => std::process::exit(cli::correct(&args[1..])),
+        Some("clean-notes") => std::process::exit(cli::clean_notes(&args[1..])),
         _ => {}
     }
     if instance::signal_existing(!autostart::launched_hidden()) {

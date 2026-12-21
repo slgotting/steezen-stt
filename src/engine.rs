@@ -28,6 +28,7 @@ pub enum Cmd {
     Toggle(Mode),
     Cancel,
     CopyNotes,
+    CopyRawNotes,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -398,6 +399,7 @@ fn run(shared: Arc<Shared>, rx: Receiver<Cmd>) {
                 }
             },
             Some(Cmd::CopyNotes) => finish_notes(&shared, &settings),
+            Some(Cmd::CopyRawNotes) => copy_raw_notes(&shared),
             Some(Cmd::Cancel) => {
                 pending_stop = None;
                 if recording.take().is_some() {
@@ -468,8 +470,59 @@ pub fn latest_finished_list() -> Option<std::path::PathBuf> {
     note_lists().into_iter().find(|p| *p != notes_path())
 }
 
+pub fn cleaned_path(list: &std::path::Path) -> std::path::PathBuf {
+    notes_archive_dir().join("clean").join(list.file_name().unwrap_or_default())
+}
+
+pub fn bullet_count(text: &str) -> usize {
+    text.lines().filter(|l| l.starts_with("- ")).count()
+}
+
 pub fn notes_count() -> usize {
-    std::fs::read_to_string(notes_path()).map_or(0, |t| t.lines().filter(|l| l.starts_with("- ")).count())
+    std::fs::read_to_string(notes_path()).map_or(0, |t| bullet_count(&t))
+}
+
+fn bullets(n: usize) -> String {
+    format!("{n} bullet point{}", if n == 1 { "" } else { "s" })
+}
+
+fn copy_raw_notes(shared: &Arc<Shared>) {
+    let text = [Some(notes_path()), latest_finished_list()].into_iter().flatten().map(|p| std::fs::read_to_string(p).unwrap_or_default()).find(|t| !t.trim().is_empty());
+    let Some(text) = text else {
+        return shared.set_notice("There is no notes list to copy yet", false);
+    };
+    match shared.output.copy(text.trim_end()) {
+        Ok(()) => {
+            notify(&format!("Original list: {}", bullets(bullet_count(&text))), "Copied exactly as transcribed.");
+            shared.set_notice("Original list copied", false);
+        }
+        Err(e) => shared.set_notice(format!("Couldn't copy the list: {e}"), true),
+    }
+}
+
+fn clean_list(shared: Arc<Shared>, settings: Settings, text: String, archive: std::path::PathBuf) {
+    let n = bullet_count(&text);
+    shared.set_notice(format!("Cleaning up {} with {}…", bullets(n), settings.format_model), false);
+    std::thread::spawn(move || {
+        let result = formatter::clean_notes(&text, &settings, &shared.http).and_then(|clean| {
+            write_private(&cleaned_path(&archive), format!("{clean}\n").as_bytes()).map_err(|e| format!("couldn't save it: {e}"))?;
+            shared.output.copy(&clean).map(|()| clean).map_err(|e| format!("couldn't copy it: {e}"))
+        });
+        match result {
+            Ok(clean) => {
+                let m = bullet_count(&clean);
+                notify(&format!("Cleaned list: {}", bullets(m)), &format!("From {} recordings. Copied to the clipboard; the list starts fresh.", n));
+                shared.set_notice(format!("Cleaned list copied: {} from {n} recordings", bullets(m)), false);
+            }
+            Err(e) => {
+                let copied = shared.output.copy(text.trim_end()).is_ok();
+                let body = format!("{e}. {}", if copied { "The original list is on the clipboard." } else { "Copy it from the Lists tab." });
+                notify("Couldn't clean the notes list", &body);
+                shared.set_notice(format!("Couldn't clean the notes list: {body}"), true);
+            }
+        }
+        shared.repaint();
+    });
 }
 
 fn add_note(path: &std::path::Path, text: &str) -> std::io::Result<()> {
@@ -495,16 +548,17 @@ fn finish_notes(shared: &Arc<Shared>, settings: &Settings) {
     if text.trim().is_empty() {
         return shared.set_notice("The notes list is already empty", false);
     }
-    let copy = !settings.notes_on_clipboard;
+    let copy = !settings.notes_on_clipboard && !settings.clean_notes;
     if copy && let Err(e) = shared.output.copy(text.trim_end()) {
         return shared.set_notice(format!("Couldn't copy the notes: {e}"), true);
     }
     let archive = notes_archive_dir().join(format!("{}.md", chrono::Local::now().format("%Y%m%d-%H%M%S")));
     let moved = std::fs::create_dir_all(archive.parent().unwrap()).and_then(|()| std::fs::rename(&path, &archive));
-    let n = text.lines().filter(|l| l.starts_with("- ")).count();
+    let n = bullet_count(&text);
     match moved {
+        Ok(()) if settings.clean_notes => clean_list(shared.clone(), settings.clone(), text, archive),
         Ok(()) => {
-            notify(&format!("Notes list: {n} bullet point{}", if n == 1 { "" } else { "s" }), if copy { "Copied to the clipboard. The list starts fresh." } else { "It's on the clipboard. The list starts fresh." });
+            notify(&format!("Notes list: {}", bullets(n)), if copy { "Copied to the clipboard. The list starts fresh." } else { "It's on the clipboard. The list starts fresh." });
             shared.set_notice(format!("{}The list starts fresh; the old one is in {}", if copy { format!("Copied {n} notes. ") } else { String::new() }, archive.display()), false)
         }
         Err(e) => shared.set_notice(format!("Couldn't clear the notes list: {e}"), true),

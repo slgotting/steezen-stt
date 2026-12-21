@@ -14,13 +14,14 @@ enum Action {
 
 type Getter = fn(&Settings) -> &str;
 
-const ACTIONS: [(Action, Getter); 7] = [
+const ACTIONS: [(Action, Getter); 8] = [
     (Action::Ptt(Mode::Transcribe), |s| &s.push_to_talk),
     (Action::Ptt(Mode::Format), |s| &s.format_push_to_talk),
     (Action::Ptt(Mode::AudioPath), |s| &s.audio_push_to_talk),
     (Action::Press(Cmd::Toggle(Mode::Transcribe)), |s| &s.toggle_shortcut),
     (Action::Press(Cmd::Toggle(Mode::Note)), |s| &s.note_toggle),
     (Action::Press(Cmd::CopyNotes), |s| &s.copy_notes),
+    (Action::Press(Cmd::CopyRawNotes), |s| &s.copy_notes_raw),
     (Action::Press(Cmd::Cancel), |s| &s.cancel_shortcut),
 ];
 

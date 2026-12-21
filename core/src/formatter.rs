@@ -174,6 +174,36 @@ pub fn format(text: &str, s: &Settings, http: &Client) -> Result<String, String>
     chat(http, &key, &s.format_model, prompt, text, None)
 }
 
+pub const NOTES_PROMPT: &str = "You clean up a list of notes the user dictated one at a time with a speech-to-text app. Each line starting with \"- \" is one recording. The user sometimes forgets the recorder is on, so some recordings are not notes at all: reactions to a game or video they are playing or watching, talk with someone else in the room, muttering, swearing or other chatter not meant for the list. Leave those out entirely. For the real notes: fix transcription errors and punctuation, remove filler words, false starts and repetition, join a note that was split across recordings, and keep every real idea with all its details and the user's own wording. Keep the original order. Output only the cleaned Markdown list, one \"- \" bullet per note (indented sub-bullets when a note has parts), with no heading, preamble or code fences.";
+
+pub fn clean_notes(list: &str, s: &Settings, http: &Client) -> Result<String, String> {
+    match s.anthropic_key() {
+        key if key.is_empty() => claude_cli(&s.format_model, NOTES_PROMPT, list),
+        key => chat(http, &key, &s.format_model, NOTES_PROMPT, list, None),
+    }
+}
+
+fn claude_cli(model: &str, system: &str, input: &str) -> Result<String, String> {
+    use std::io::Write;
+    let local = std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/bin/claude")).filter(|p| p.exists());
+    let bin = local.unwrap_or_else(|| "claude".into());
+    let mut child = std::process::Command::new(&bin)
+        .args(["-p", "--model", model, "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--setting-sources", "", "--system-prompt", system])
+        .current_dir(std::env::temp_dir())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("No Anthropic API key, and the claude command couldn't start: {e}"))?;
+    child.stdin.take().unwrap().write_all(input.as_bytes()).map_err(|e| e.to_string())?;
+    let out = child.wait_with_output().map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if !out.status.success() || text.is_empty() {
+        return Err(format!("claude -p failed: {}", Some(String::from_utf8_lossy(&out.stderr).trim().to_string()).filter(|e| !e.is_empty()).unwrap_or(text)));
+    }
+    Ok(text)
+}
+
 pub fn describe(rule: &DictRule, project_docs: Option<&str>, key: &str, model: &str, http: &Client) -> Result<Description, String> {
     if key.is_empty() {
         return Err(format!("Generating: {NO_KEY}"));
