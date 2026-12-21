@@ -464,6 +464,10 @@ pub fn note_lists() -> Vec<std::path::PathBuf> {
     current.exists().then_some(current).into_iter().chain(old).collect()
 }
 
+pub fn latest_finished_list() -> Option<std::path::PathBuf> {
+    note_lists().into_iter().find(|p| *p != notes_path())
+}
+
 pub fn notes_count() -> usize {
     std::fs::read_to_string(notes_path()).map_or(0, |t| t.lines().filter(|l| l.starts_with("- ")).count())
 }
@@ -499,7 +503,10 @@ fn finish_notes(shared: &Arc<Shared>, settings: &Settings) {
     let moved = std::fs::create_dir_all(archive.parent().unwrap()).and_then(|()| std::fs::rename(&path, &archive));
     let n = text.lines().filter(|l| l.starts_with("- ")).count();
     match moved {
-        Ok(()) => shared.set_notice(format!("{}The list starts fresh; the old one is in {}", if copy { format!("Copied {n} notes. ") } else { String::new() }, archive.display()), false),
+        Ok(()) => {
+            notify(&format!("Notes list: {n} bullet point{}", if n == 1 { "" } else { "s" }), if copy { "Copied to the clipboard. The list starts fresh." } else { "It's on the clipboard. The list starts fresh." });
+            shared.set_notice(format!("{}The list starts fresh; the old one is in {}", if copy { format!("Copied {n} notes. ") } else { String::new() }, archive.display()), false)
+        }
         Err(e) => shared.set_notice(format!("Couldn't clear the notes list: {e}"), true),
     }
     shared.repaint();

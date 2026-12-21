@@ -1,7 +1,7 @@
 use crate::bundle;
 use crate::corrector;
 use crate::formatter::{self, Description};
-use crate::engine::{Cmd, Entry, KeyCheck, Mode, Phase, note_lists, notes_count, notes_path, Shared, Step, StepState, fmt_ms, hello_path, recordings_dir};
+use crate::engine::{Cmd, Entry, KeyCheck, Mode, Phase, latest_finished_list, note_lists, notes_count, notes_path, Shared, Step, StepState, fmt_ms, hello_path, recordings_dir};
 use crate::latency::{self, Latency};
 use crate::projects;
 use crate::hotkeys::{self, Hotkeys};
@@ -492,6 +492,9 @@ impl App {
             let path = notes_path();
             if ui.small_button("Open").on_hover_text(path.display().to_string()).clicked() {
                 reveal(if n > 0 { &path } else { path.parent().unwrap() });
+            }
+            if let Some(last) = latest_finished_list() && ui.small_button("Open latest").on_hover_text(format!("The last finished list: {}", last.display())).clicked() {
+                reveal(&last);
             }
         });
     }
