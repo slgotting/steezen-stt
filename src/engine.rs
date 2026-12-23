@@ -24,7 +24,7 @@ pub enum Mode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cmd {
     PttDown(Mode),
-    PttUp,
+    PttUp(Mode),
     Toggle(Mode),
     Cancel,
     CopyNotes,
@@ -385,12 +385,12 @@ fn run(shared: Arc<Shared>, rx: Receiver<Cmd>) {
         };
         let settings = shared.settings();
         match cmd {
-            Some(Cmd::PttDown(_)) if pending_stop.take().is_some() => {}
+            Some(Cmd::PttDown(m)) if m == mode && pending_stop.take().is_some() => {}
             Some(Cmd::PttDown(m)) if recording.is_none() => {
                 recording = start(&shared, &settings);
                 mode = m;
             }
-            Some(Cmd::PttUp) if recording.is_some() => pending_stop = Some(Instant::now() + AUTOREPEAT_GRACE),
+            Some(Cmd::PttUp(m)) if m == mode && recording.is_some() => pending_stop = Some(Instant::now() + AUTOREPEAT_GRACE),
             Some(Cmd::Toggle(m)) => match recording.take() {
                 Some(rec) => stop(&shared, &settings, rec, mode),
                 None => {

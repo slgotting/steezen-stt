@@ -51,7 +51,7 @@ impl Hotkeys {
             let Some((action, _)) = lookup.lock().unwrap().get(&e.id).copied() else { return };
             let cmd = match (action, e.state) {
                 (Action::Ptt(mode), HotKeyState::Pressed) => Cmd::PttDown(mode),
-                (Action::Ptt(_), HotKeyState::Released) => Cmd::PttUp,
+                (Action::Ptt(mode), HotKeyState::Released) => Cmd::PttUp(mode),
                 (Action::Press(cmd), HotKeyState::Pressed) => cmd,
                 _ => return,
             };
